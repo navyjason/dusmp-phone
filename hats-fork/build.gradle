@@ -1,0 +1,61 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+
+group = 'net.dusmp.hats'
+version = '21.1.3-mc1.21.1'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge { version = '21.1.248' }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+def architectury = rootProject.layout.buildDirectory.file('compile-deps/architectury.jar')
+def resolveArchitectury = tasks.register('resolveArchitectury') {
+    outputs.file(architectury)
+    doLast {
+        def target = architectury.get().asFile
+        def expected = '9cc92f2c09533fc5482c60f993bd891c655a0e32b637037cdcb7c2b23adedeeb'
+        def digest = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+        if (!target.exists() || digest(target.bytes) != expected) {
+            def uri = new URI('https://cdn.modrinth.com/data/lhGA9TYQ/versions/1IiqEQGl/architectury-13.0.11-neoforge.jar')
+            def bytes = uri.toURL().bytes
+            if (digest(bytes) != expected) throw new GradleException('Unexpected Architectury 13.0.11 artifact')
+            target.parentFile.mkdirs()
+            target.bytes = bytes
+        }
+    }
+}
+dependencies { api files(architectury).builtBy(resolveArchitectury) }
+
+tasks.named('jar') {
+    from(files('COPYING', 'COPYING.LESSER', 'NOTICE')) { into 'META-INF/licenses' }
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+sourceSets.test {
+    compileClasspath += sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.compileClasspath
+}
+tasks.register('verifyHatAppearance', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'me.guivnf.mods.hats.common.hat.HatAppearanceCheck'
+}
+tasks.named('check') { dependsOn 'verifyHatAppearance' }
+
+if (providers.gradleProperty('hatTextureCheck').isPresent()) {
+    sourceSets.create('textureCheck') {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    neoForge.mods { hats { sourceSet(sourceSets.main); sourceSet(sourceSets.textureCheck) } }
+    neoForge.runs {
+        textureCheck {
+            client()
+            gameDirectory = layout.buildDirectory.dir('texture-check').get().asFile
+            programArguments.addAll('--width', '480', '--height', '320')
+            jvmArgument '-Xmx1G'
+        }
+    }
+}

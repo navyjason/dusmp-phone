@@ -1,0 +1,41 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "LGPL-3.0-only"
+
+[[mods]]
+    modId = "hats"
+    version = "21.1.3-mc1.21.1"
+    displayName = "HatsRenewed"
+    description = "DuOS edition of Hats Renewed. Uses the original shared collection, launcher and renderers."
+    authors = "iChun, guivnf"
+    logoFile = "hats.png"
+
+[[dependencies.hats]]
+    modId = "neoforge"
+    type = "required"
+    versionRange = "[21.1.222,)"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies.hats]]
+    modId = "minecraft"
+    type = "required"
+    versionRange = "[1.21.1,1.22)"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies.hats]]
+    modId = "architectury"
+    type = "required"
+    versionRange = "[13,)"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[mixins]]
+    config = "hats.mixins.json"
+
+[[mixins]]
+    config = "hats.compat.mixins.json"
+
+[[mixins]]
+    config = "hats.neoforge.mixins.json"

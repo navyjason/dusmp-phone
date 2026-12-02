@@ -1,0 +1,159 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+group = 'net.dusmp'
+version = file('VERSION').text.trim()
+def callsVersion = file('release/CALLS_VERSION').text.trim()
+base { archivesName = 'dusmp-phone-1.21.1' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    version = '21.1.248'
+    runs {
+        client { client() }
+        server { server(); programArgument '--nogui' }
+    }
+    mods { dusmp_phone { sourceSet(sourceSets.main) } }
+}
+evaluationDependsOn(':hats-fork')
+neoForge.mods { hats { sourceSet(project(':hats-fork').sourceSets.main) } }
+dependencies {
+    implementation project(':hats-fork')
+    jarJar(project(':hats-fork')) { transitive = false }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('processResources') {
+    inputs.property('phoneVersion',project.version)
+    filesMatching('META-INF/neoforge.mods.toml') { expand(phoneVersion: project.version) }
+}
+
+def voiceJar = layout.buildDirectory.file('compile-deps/plasmo.jar')
+def resolveVoice = tasks.register('resolveVoice') {
+    outputs.file(voiceJar)
+    doLast {
+        def file = voiceJar.get().asFile
+        file.parentFile.mkdirs()
+        def expected = '3714890e127dc661031116c845e8d585bd3cd56360cd070b6be9073bd1e2e3de'
+        def hash = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+        if (!file.exists() || hash(file.bytes) != expected) {
+            def bytes = new URI('https://cdn.modrinth.com/data/1bZhdhsH/versions/97HOKGM0/plasmovoice-neoforge-1.21.1-2.1.17.jar').toURL().bytes
+            if (hash(bytes) != expected) throw new GradleException('Unexpected Plasmo Voice artifact')
+            file.bytes = bytes
+        }
+    }
+}
+dependencies { compileOnly files(voiceJar).builtBy(resolveVoice) }
+
+def cameraJar = layout.buildDirectory.file('compile-deps/camerapture.jar')
+def resolveCamera = tasks.register('resolveCamera') {
+    outputs.file(cameraJar)
+    doLast {
+        def file = cameraJar.get().asFile
+        file.parentFile.mkdirs()
+        def expected = '053e003d136876bbde786a701e504495a47e48cf3cd176d2ab29120ce99d92d2'
+        def hash = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+        if (!file.exists() || hash(file.bytes) != expected) {
+            def bytes = new URI('https://cdn.modrinth.com/data/9dzLWnmZ/versions/bCB7PwmA/Camerapture-1.10.12%2Bmc1.21.1-neoforge.jar').toURL().bytes
+            if (hash(bytes) != expected) throw new GradleException('Unexpected Camerapture artifact')
+            file.bytes = bytes
+        }
+    }
+}
+dependencies { compileOnly files(cameraJar).builtBy(resolveCamera) }
+
+if (project.hasProperty('cameraCheck')) {
+    sourceSets {
+        gameTest {
+            compileClasspath += main.output + main.compileClasspath
+            runtimeClasspath += output + compileClasspath
+        }
+    }
+    neoForge.mods.dusmp_phone.sourceSet(sourceSets.gameTest)
+    neoForge.runs {
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = layout.buildDirectory.dir('camera-gametest').get().asFile
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'dusmp_phone'
+        }
+    }
+    dependencies {
+        runtimeOnly files(cameraJar).builtBy(resolveCamera)
+        runtimeOnly files(voiceJar).builtBy(resolveVoice)
+    }
+}
+
+sourceSets { proxy }
+tasks.named('processProxyResources') {
+    inputs.property('phoneVersion',callsVersion)
+    filesMatching('velocity-plugin.json') { expand(phoneVersion: callsVersion) }
+}
+repositories { mavenCentral() }
+def proxyDeps = [
+    'velocity-api.jar':['https://repo.papermc.io/repository/maven-public/com/velocitypowered/velocity-api/3.4.0-SNAPSHOT/velocity-api-3.4.0-20260121.190037-118.jar','4c6317e73f8194383c77313e7eb4ae27941681718680ceb77b3c092b0b6713d4'],
+    'guice.jar':['https://repo.maven.apache.org/maven2/com/google/inject/guice/7.0.0/guice-7.0.0.jar','de5b0e359bd7b03ca42806b368846efd95484380fe05ae2a4ea71bc338c59c00'],
+    'voice-proxy.jar':['https://cdn.modrinth.com/data/1bZhdhsH/versions/MoGC37i0/PlasmoVoice-Velocity-2.2.0-beta.4.jar','063248889b7b10d0df3d8de16c54b8bbe6ed16a4da9430cd58426c8480182f19'],
+    'groups.jar':['https://cdn.modrinth.com/data/g2HFPeCl/versions/3tDvaNml/pv-addon-groups-2.0.0-beta.1.jar','ff9f81b928fe6d82321429e4651f7d3b1e858855da7e8299115efc0e3a3c865c']]
+def fetchProxy = tasks.register('resolveVoiceProxy') {
+    inputs.property('artifacts', proxyDeps)
+    outputs.files(proxyDeps.keySet().collect { layout.buildDirectory.file("compile-deps/${it}") })
+    doLast {
+        proxyDeps.each { name, spec ->
+            def f = layout.buildDirectory.file("compile-deps/${name}").get().asFile
+            f.parentFile.mkdirs()
+            def hash = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+            if (!f.exists() || hash(f.bytes) != spec[1]) {
+                def bytes = new URI(spec[0]).toURL().bytes
+                if (hash(bytes) != spec[1]) throw new GradleException("Unexpected ${name} artifact")
+                f.bytes = bytes
+            }
+        }
+    }
+}
+dependencies {
+    proxyCompileOnly files(proxyDeps.keySet().collect { layout.buildDirectory.file("compile-deps/${it}") }).builtBy(fetchProxy)
+    proxyCompileOnly 'com.google.code.gson:gson:2.10.1'
+    proxyCompileOnly 'org.slf4j:slf4j-api:2.0.17'
+    proxyCompileOnly 'net.kyori:adventure-api:4.17.0'
+}
+tasks.register('proxyJar', Jar) {
+    archiveBaseName = 'dusmp-phone-calls-velocity'
+    archiveVersion = callsVersion
+    from sourceSets.proxy.output
+}
+tasks.named('assemble') { dependsOn 'proxyJar' }
+
+sourceSets.create('voiceTest') {
+    compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+    runtimeClasspath += compileClasspath
+}
+tasks.register('verifyVoiceRouting', JavaExec) {
+    dependsOn tasks.named('voiceTestClasses')
+    classpath = sourceSets.voiceTest.runtimeClasspath
+    mainClass = 'net.dusmp.phone.VoiceRouteChecks'
+}
+tasks.named('check') { dependsOn 'verifyVoiceRouting' }
+tasks.register('verifyVoiceNoteOutput', JavaExec) {
+    dependsOn tasks.named('voiceTestClasses'), tasks.named('writeClientLegacyClasspath')
+    classpath = sourceSets.voiceTest.runtimeClasspath
+    doFirst {
+        def gameJars = layout.buildDirectory.file('moddev/clientLegacyClasspath.txt').get().asFile.readLines()
+        classpath += files(gameJars.findAll { it.contains('-natives-') })
+    }
+    mainClass = 'net.dusmp.phone.VoiceNoteOutputCheck'
+}
+
+sourceSets.create('bench') {
+    compileClasspath += sourceSets.main.compileClasspath
+}
+tasks.register('benchmarkCompanion', Jar) {
+    archiveBaseName = 'dusmp-phone-benchmark-only'
+    from sourceSets.bench.output
+}
+
+if (providers.gradleProperty('phoneUiSmoke').isPresent()) {
+    sourceSets.create('uiSmoke') {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    neoForge.mods.dusmp_phone.sourceSet(sourceSets.uiSmoke)
+}

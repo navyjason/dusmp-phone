@@ -1,0 +1,90 @@
+{
+  "streetline": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/streetline",
+        "stream": true
+      }
+    ]
+  },
+  "glass": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/glass",
+        "stream": true
+      }
+    ]
+  },
+  "orbit": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/orbit",
+        "stream": true
+      }
+    ]
+  },
+  "duck": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/duck",
+        "stream": true
+      }
+    ]
+  },
+  "notify": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/notify",
+        "stream": true
+      }
+    ]
+  },
+  "sent": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/sent",
+        "stream": true
+      }
+    ]
+  },
+  "answer": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/answer",
+        "stream": true
+      }
+    ]
+  },
+  "ended": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/ended",
+        "stream": true
+      }
+    ]
+  },
+  "key": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/key",
+        "stream": true
+      }
+    ]
+  },
+  "boing": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/boing",
+        "stream": true
+      }
+    ]
+  },
+  "trumpet": {
+    "sounds": [
+      {
+        "name": "dusmp_phone:phone/trumpet",
+        "stream": true
+      }
+    ]
+  }
+}

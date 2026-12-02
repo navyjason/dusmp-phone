@@ -1,0 +1,40 @@
+# DuOS for Islands and Adventure
+
+This kit contains the DuOS handset, Camerapture and Plasmo Voice for the Minecraft 1.21.1 NeoForge profile on Java 21.
+
+1. Close Minecraft. Open the `mods` directory in the DuSMP profile you use to play.
+2. Move any previous `dusmp-phone-1.21.1-*.jar` and the standalone `HatsRenewed-21.1.3-mc1.21.1-neoforge.jar` out of `mods`. DuOS now supplies Hats Renewed. Leave the pack’s Architectury API 13.x installed. Your existing Hats settings, favourites and collections carry forward.
+3. Copy the three jars from this archive's `mods` directory into the profile's `mods`. Keep one copy apiece of DuOS, Camerapture 1.10.12 and Plasmo Voice 2.1.17. Disable Slate Chat and Simple Voice Chat in this profile. Keep the existing Slate team, multiplayer and core mods and DuSMP Chat Tabs.
+4. Relaunch the DuSMP profile. Press `T` for Global and Team or `/` for commands. Press `0` and right-click to open DuOS. Open **DuSocial** for chats and calls. **Settings → Voice settings** opens the device controls and microphone test.
+
+Global includes ordinary Minecraft and mod announcements, including deaths relayed from another server. These messages keep the sender name and colours supplied by the server. Global and Team are quiet. Discord senders appear with their username, and the phone keeps its own message sounds. Global and Team show source prefixes such as [Islands], [Adventure] and [Discord] in DuSMP gold. A player’s team tag uses its Slate team colour. The HUD uses the accent from your Slate settings for its controls.
+
+The pack's existing Minecraft **Open Chat** key also opens Global and Team. To move the DuOS `T` shortcut, use **Controls → Key Binds → DuOS → Open Global and Team chat**.
+
+Open **DuOS → Hats** to browse your collection. Drag across the preview to turn the head. The existing Hats shortcut (default `H`) also opens the app.
+
+Open **Gallery** and select **Photos** or **Stickers**. Cropped and saved stickers appear under **Stickers**. In Global, Team, DMs and groups, the sticker button opens that picker directly.
+
+On **Home**, your local time and the Minecraft time in your current dimension appear side by side. The local date sits below them. Your three-digit phone number sits beside the sound button. A photo from your personal gallery appears above the apps. Reopen the handset to see another photo if you have more than one. Returning to Home from an app keeps the current photo. Take a picture or import one in Gallery to fill an empty photo frame.
+
+Drag your player model left or right to rotate it. With the model focused, the left and right arrow keys also turn it. Choose **Settings → Player pose** to use **Stand**, **Wave**, **Point**, **Stride**, **Cheer**, **Stretch**, **Kick** or **Balance** for your Home preview.
+
+The handset uses its 4× GUI layout as the reference. A smaller Minecraft GUI scale gives you a smaller handset. Drag the top of the handset to move it in portrait. The oval key below the display returns to Home. Inside apps, the status bar shows signal strength, your local time and the Minecraft time in your current dimension. Hover the square icons in Settings for their names. In Appearance, the sun and moon buttons switch between light and dark swatches. Choose your primary and accent colours independently.
+
+Use the Chats and Calls icons in the DuSocial top bar to switch views. Tap **New chat** to message a saved contact, choose an online player from Islands or Adventure, or enter a known three-digit number. Selecting an online player opens a private conversation without adding them to Contacts. The **New group** tile starts a group conversation. Your bubbles appear on the right and replies from other players appear on the left. Each bubble shows the sender's head. Click a photo or sticker to open it and use Back to return to the conversation. Right-click a message for actions, including Edit and Delete on your own messages. The emoji key opens a small keyboard inside the conversation. Use the call or bell icon in the header to call or mute that conversation. Group owners can tap the group icon to choose a block.
+
+Select a contact for the **Message**, **Call**, and **Edit nickname** buttons. The nickname field edits only the name displayed in your contacts. Group owners can open **Group → Add** to choose a saved contact or enter a three-digit number. Right-click a player with your phone to offer a contact card. The **Cards** button at the bottom of Contacts lets you accept incoming cards. Use **Import** at the bottom of Gallery to browse for a still PNG, JPEG or WebP up to 2.8 MB. You can also paste its path or drop the file into the picker. The physical camera uses the same picker and gallery.
+
+In **Quack**, scroll through the feed or search for a caption, player or hashtag. Click a hashtag to see matching posts. Tap a post to read the comments alongside its photo and caption. Type into the comment field at the bottom of the post and press Send. Use the contact icon on a post to save its author. **New post** opens your gallery, and the camera icon at the top right lets you take a photo for a post.
+
+Right-click a message in DuSocial, Global or Team and choose **React**. Choose one of the six quick reactions or open **More emoji** to search and browse the full standard emoji catalog, including flags and skin tones. Click a reaction below the message to add yours, or click it again to remove yours. Your selections are highlighted. On a Global message shared with Discord, the bridge shows one bot reaction per emoji that Minecraft players have chosen. Reactions from people on Discord also appear in Minecraft. Reactions in Team, DMs and groups stay with that conversation.
+
+The Camera app locks the handset in landscape. At 1× the viewfinder centers a 4:3 frame on your original view. Use Player view to return to that framing, or zoom out to 0.5× for a wider shot. Both cameras briefly flash before taking a 4:3 photo. Hold the right mouse button to look around and frame the shot, then release it to use the controls. Right-click the physical camera for its digital display, album and one-paper print. When you have unread messages, the handset in the hotbar plays the notification animation and the badge shows the count. The compact call panel names the current speaker and lights the microphone while it transmits. Ringing heads pulse and unavailable heads are greyed. Tap the call strip to see participants and microphone controls.
+
+Choose **Settings → Ringtone** to preview a sound or import a personal OGG Vorbis or WAV file. See [Audio credits](audio.md).
+
+DuSocial wraps long drafts as you type. Press Enter to send a message or Shift+Enter to start a new line. Voice clips show their duration. Open **Message details** from the right-click menu to read a long message in full. Right-click a chat message to reply or copy it, or click a link to open Minecraft’s confirmation screen. Each conversation keeps its own draft while you move between tabs and the phone.
+
+Your first connection to a DuSMP phone server sets unchanged Plasmo preferences to voice activation, a −36 dB opening threshold and 200% microphone volume. Quiet speech can open the mic, and proximity chat, calls and voice notes use the higher microphone level. Islands and Adventure start proximity chat at 32 blocks. Players can also select 8 or 16 blocks. If you were connected during the range update, Plasmo can keep your previous 16-block selection. Select 32 once to change it. These microphone preferences belong to this Minecraft profile and carry over to other Plasmo servers played with it. Existing custom values and subsequent changes are preserved. In the phone's **Voice settings**, use **Devices** for microphone volume and the activation threshold, and **Activation** to switch between voice activation and push-to-talk.
+
+`SHA256SUMS.txt` lists the files in this archive. Upstream credits, licenses and source locations are in `third-party`. The handset JAR includes the Twemoji artwork attribution and Unicode data license in `META-INF/emoji`.

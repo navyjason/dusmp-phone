@@ -1,0 +1,1 @@
+{"required":true,"minVersion":"0.8","package":"net.dusmp.testing.phone.mixin","compatibilityLevel":"JAVA_21","mixins":["DollReplies","IsolatedPhone","IsolatedPresence","IsolatedRelay"],"injectors":{"defaultRequire":1}}

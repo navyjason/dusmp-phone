@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "me.guivnf.mods.hats.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "MixinEntity"
+  ],
+  "client": [
+    "MixinEntityRenderDispatcher",
+    "MixinGuiGraphics",
+    "accessor.ModelPartAccessor",
+    "accessor.AgeableListModelAccessor",
+    "accessor.AgeableHierarchicalModelAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

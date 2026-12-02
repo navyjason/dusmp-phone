@@ -1,0 +1,8 @@
+DuSMP Phone uses Twemoji 17.0.3 artwork by Twitter, Inc. and other contributors to Twemoji, including jdecked and the Twemoji maintainers.
+Source: https://github.com/jdecked/twemoji/releases/tag/v17.0.3
+License: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+The 72 x 72 pixel images have been reduced to 16 x 16 pixels and arranged into texture sheets for Minecraft. See LICENSE-Twemoji.txt.
+
+Emoji sequences, keyboard order and English short names are derived from Unicode Emoji 17.0.
+Source: https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt
+Copyright 2025 Unicode, Inc. See LICENSE-Unicode.txt for the Unicode License v3.

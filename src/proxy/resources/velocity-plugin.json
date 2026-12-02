@@ -1,0 +1,1 @@
+{"id":"dusmp-phone-calls","name":"DuSMP Phone Calls","version":"${phoneVersion}","main":"net.dusmp.phone.proxy.PhoneCallsProxy","authors":["DuSMP"],"dependencies":[{"id":"plasmovoice","optional":false},{"id":"pv-addon-groups","optional":false}]}

@@ -1,0 +1,3 @@
+pluginManagement { repositories { gradlePluginPortal(); mavenCentral(); maven { url = 'https://maven.neoforged.net/releases/' } } }
+rootProject.name = 'dusmp-phone'
+include 'hats-fork'

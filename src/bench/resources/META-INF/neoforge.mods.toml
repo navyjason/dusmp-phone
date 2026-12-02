@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mixins]]
+config="dusmp_phone_bench.mixins.json"
+[[mods]]
+modId="dusmp_phone_bench"
+version="0.1.0"
+displayName="DuSMP Phone Staging Benchmark"
+[[dependencies.dusmp_phone_bench]]
+modId="dusmp_phone"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="SERVER"

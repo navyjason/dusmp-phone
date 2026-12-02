@@ -1,0 +1,9 @@
+{
+  "item.dusmp_phone.phone": "Phone",
+  "key.categories.dusmp_phone": "DuOS",
+  "key.dusmp_phone.equip": "Equip phone",
+  "key.dusmp_phone.chat": "Open Global and Team chat",
+  "key.dusmp_phone.accept_call": "Accept incoming call",
+  "key.dusmp_phone.decline_call": "Decline incoming call",
+  "key.dusmp_phone.return_call": "Open current phone call"
+}

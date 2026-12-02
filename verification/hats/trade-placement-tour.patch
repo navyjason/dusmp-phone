@@ -1,0 +1,111 @@
+--- a/src/uiSmoke/java/net/dusmp/phone/PhoneUiSmoke.java
++++ b/src/uiSmoke/java/net/dusmp/phone/PhoneUiSmoke.java
+@@ -1,6 +1,15 @@
+ package net.dusmp.phone;
+ 
+ import java.nio.file.*;
++import java.util.UUID;
++import me.guivnf.mods.hats.common.hat.HatPart;
++import me.guivnf.mods.hats.common.world.HatsSavedData;
++import me.guivnf.mods.hats.common.network.NetworkHelper;
++import me.guivnf.mods.hats.common.network.HatsNetwork;
++import me.guivnf.mods.hats.common.network.packet.PacketIncomingTradeOffer;
++import me.guivnf.mods.hats.common.trade.TradeOffer;
++import me.guivnf.mods.hats.common.trade.TradeOfferStore;
++import dev.architectury.networking.NetworkManager;
+ import java.util.List;
+ import net.minecraft.client.*;
+ import net.minecraft.client.gui.components.*;
+@@ -85,6 +94,82 @@
+         Files.writeString(temp,command);
+         Files.move(temp,dir.resolve("smoke-peer-command.txt"),StandardCopyOption.ATOMIC_MOVE);
+     }
++    private volatile int hatStage;
++    private static HatPart piece(String name,int count){var h=new HatPart(name);h.count=count;return h;}
++    private void runHatTools(Minecraft mc) throws Exception {
++        var srv=mc.getSingleplayerServer();var id=mc.player.getUUID();
++        switch(step){
++            case 3 -> {
++                waitFor(hasButton(mc,"Hats")); press(mc,"Hats");
++                srv.execute(()->{
++                    var me=srv.getPlayerList().getPlayer(id);var pos=me.blockPosition();var src=srv.createCommandSourceStack();
++                    srv.getCommands().performPrefixedCommand(src,"rolling_gate allowSpawningOfflinePlayers true");
++                    srv.getCommands().performPrefixedCommand(src,"player hatpeer spawn at "+pos.getX()+" "+pos.getY()+" "+(pos.getZ()+1));
++                });
++            }
++            case 4 -> {
++                var ready=srv.submit(()->srv.getPlayerList().getPlayerByName("hatpeer")!=null).join();waitFor(ready);
++                srv.execute(()->{
++                    var me=srv.getPlayerList().getPlayer(id);var partner=srv.getPlayerList().getPlayerByName("hatpeer");var db=HatsSavedData.get(me.serverLevel());
++                    db.getOrCreatePlayer(id).addHat(piece("AppleHat",2));db.getOrCreatePlayer(partner.getUUID()).addHat(piece("BSOD",1));
++                    db.setDirty();NetworkHelper.syncInventory(me,db);hatStage=1;
++                });
++            }
++            case 5 -> {waitFor(hatStage==1);press(mc,"Trade");}
++            case 6 -> {waitFor(hasButton(mc,"hatpeer"));verifyLayout(mc);press(mc,"hatpeer");}
++            case 7 -> {waitFor(hasButton(mc,"AppleHat  ×2"));press(mc,"AppleHat  ×2");press(mc,"+ One");press(mc,"Apply selection");press(mc,"You get (0)");}
++            case 8 -> {waitFor(hasButton(mc,"BSOD  ×1"));press(mc,"BSOD  ×1");press(mc,"+ One");press(mc,"Apply selection");press(mc,"Review offer");}
++            case 9 -> {
++                button(mc,"Give  ·  AppleHat");button(mc,"Get  ·  BSOD");verifyLayout(mc);screenshot(mc,"hats-trade-review");press(mc,"Send offer");
++            }
++            case 10 -> {
++                boolean pending=srv.submit(()->{
++                    var peer=srv.getPlayerList().getPlayerByName("hatpeer");var store=TradeOfferStore.get();var sent=store.findPair(id,peer.getUUID());
++                    if(sent==null)return false;
++                    if(!sent.senderHats.getFirst().name.equals("AppleHat") || !sent.receiverHats.getFirst().name.equals("BSOD"))throw new IllegalStateException("Bad offer terms");
++                    store.remove(sent.offerId);return true;
++                }).join();waitFor(pending);peerOffer(mc);
++            }
++            case 11 -> {waitFor(hasButton(mc,"Offers (1)"));press(mc,"Offers (1)");press(mc,"hatpeer");}
++            case 12 -> {verifyLayout(mc);button(mc,"Give  ·  AppleHat");button(mc,"Get  ·  BSOD");screenshot(mc,"hats-trade-incoming");press(mc,"Accept trade");}
++            case 13 -> {
++                boolean moved=srv.submit(()->{
++                    var me=srv.getPlayerList().getPlayer(id);var peer=srv.getPlayerList().getPlayerByName("hatpeer");var db=HatsSavedData.get(me.serverLevel());
++                    return db.getOrCreatePlayer(id).hasHat("BSOD") && db.getOrCreatePlayer(peer.getUUID()).hasHat("AppleHat") &&
++                        !db.getOrCreatePlayer(peer.getUUID()).hasHat("BSOD") && TradeOfferStore.get().findPair(peer.getUUID(),id)==null;
++                }).join();waitFor(moved);peerOffer(mc);
++            }
++            case 14 -> {waitFor(hasButton(mc,"hatpeer"));press(mc,"hatpeer");press(mc,"Decline");}
++            case 15 -> {
++                var closed=srv.submit(()->{var p=srv.getPlayerList().getPlayerByName("hatpeer");return TradeOfferStore.get().findPair(p.getUUID(),id)==null;}).join();waitFor(closed);
++                press(mc,"Back");press(mc,"Tools");press(mc,"Placement");
++            }
++            case 16 -> {
++                waitFor(mc.screen instanceof HatPlacementEditor);button(mc,"Top Hat");press(mc,"Rotation");press(mc,"Y");
++                widgets(mc,EditBox.class).getFirst().setValue("17.5");press(mc,"Save");verifyLayout(mc);
++            }
++            case 17 -> {
++                var file=mc.gameDirectory.toPath().resolve("config/hats/hat_placement/minecraft/zombie.json");
++                waitFor(Files.isRegularFile(file));if(!Files.readString(file).contains("17.5"))throw new IllegalStateException("Placement round trip failed "+file);
++                var s=(HatPlacementEditor)mc.screen;int x=s.x+s.w/2,y=s.y+82;s.mouseClicked(x,y,0);s.mouseDragged(x+20,y+8,0,20,8);s.mouseReleased(x+20,y+8,0);s.mouseScrolled(x,y,0d,1d);
++                screenshot(mc,"hats-placement");press(mc,"Files");button(mc,"Export placement files");press(mc,"Import placement files");press(mc,"zombie");
++                widgets(mc,EditBox.class).getFirst().setValue("minecraft:cow");press(mc,"Find");press(mc,"minecraft:cow");
++            }
++            case 18 -> {
++                button(mc,"cow");verifyLayout(mc);screenshot(mc,"hats-placement-cow");press(mc,"Back");
++                Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),"PASS\nNative nearby, peer inventory, stock selection, give/get review, actual server offer, reverse native S2C offer, accepted exchange, declined offer, placement save/import/entity selection, preview input, bounds.");
++                step=-1;mc.stop();
++            }
++        }
++    }
++    private void peerOffer(Minecraft mc){
++        var srv=mc.getSingleplayerServer();var id=mc.player.getUUID();
++        srv.execute(()->{
++            var me=srv.getPlayerList().getPlayer(id);var peer=srv.getPlayerList().getPlayerByName("hatpeer");
++            var offer=new TradeOffer(UUID.randomUUID(),peer.getUUID(),"hatpeer",id,me.getGameProfile().getName(),List.of(piece("BSOD",1)),List.of(piece("AppleHat",1)),System.currentTimeMillis());
++            TradeOfferStore.get().addOffer(offer);NetworkManager.sendToPlayer(me,HatsNetwork.INCOMING_TRADE_OFFER,PacketIncomingTradeOffer.encode(offer));
++        });
++    }
+     private void waitFor(boolean condition) {
+         if(!condition)throw new Pending();
+     }
+@@ -93,6 +178,9 @@
+         var mc=Minecraft.getInstance();
+         if(step<0 || delay-->0 || mc.getOverlay()!=null)return;
+         try {
++            if(step>=3 && System.getenv("DUOS_HATS_TOOLS")!=null){
++                runHatTools(mc); System.out.println("DuOS HatTools completed step "+step); if(step>=0){step++;delay=8;started=System.nanoTime();} return;
++            }
+             if(step>=3 && System.getenv("DUOS_CHAT_DETAIL")!=null){
+                 runChatDetails(mc);
+                 if(step>=0){step++;delay=8;started=System.nanoTime();}

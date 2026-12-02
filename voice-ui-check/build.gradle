@@ -1,0 +1,11 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    version='21.1.248'
+    runs { client { client(); if(project.hasProperty('uiProfile'))gameDirectory=project.file(project.property('uiProfile')) } }
+    mods { dusmp_voice_ui_check { sourceSet(sourceSets.main) } }
+}
+dependencies { compileOnly files('../build/compile-deps/plasmo.jar') }

@@ -1,0 +1,13 @@
+Hats Renewed — DuSMP edition, modified 2 December 2026
+Based on Hats Renewed 21.1.3, the Minecraft 1.21.1 port by guivnf and Antikythera Studios of iChun's Hats.
+Source: https://github.com/Antikythera-Studios/Hats-renewed/tree/022eaa6f3cfab580b9fa61a23e10c8fbaad64066
+The library and its changes use the GNU Lesser General Public License, version 3. See COPYING.LESSER and COPYING.
+Preserve the model authors' original embedded credits and the attribution in UPSTREAM-README.md.
+
+DuSMP modified the NeoForge loader metadata and Gradle build, client input and launcher,
+presentation callbacks in trade and menu packets, built-in pack discovery in HatLoader, and
+the authoritative server checks for equipped appearance and atomic counted trades, and the
+client foil layers and bounded texture cache that back the phone's live preview. Original collection, options,
+trade, launcher and placement screens and their camera overrides were removed.
+DuOsHats, HatAppearance and the verification code are additions of this fork.
+The DuOS application supplies the screens through the public DuOsHats.Screens interface.

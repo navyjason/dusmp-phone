@@ -1,0 +1,13 @@
+DuOS phone sounds
+Streetline, Glass Bells, Orbit and Pocket Honk are original DuSMP compositions and recordings.
+The short interface sounds were created by Kenney and distributed under CC0 1.0.
+https://kenney.nl/assets/interface-sounds
+https://opengameart.org/content/interface-sounds
+The original license is included in kenney-interface-sounds.txt.
+Personal ringtone imports are stored only in the importing client's config directory.
+
+Game Over Trumpet SFX is by 0new4y, licensed CC0 1.0.
+https://opengameart.org/content/game-over-trumpet-sfx
+BOING! is performed by Aeva, licensed CC0 1.0. Converted from FLAC to mono OGG Vorbis.
+https://opengameart.org/content/boing
+License: https://creativecommons.org/publicdomain/zero/1.0/

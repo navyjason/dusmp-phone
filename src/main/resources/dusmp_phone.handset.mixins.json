@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.dusmp.phone.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["HeldItemLayerMixin", "PhoneArmPoseMixin", "PhoneReadingPoseMixin", "PhoneHotbarMixin", "ChatHistoryView", "ChatInputView", "HeadSkinFile", "HeadWardrobeMixin"],
+  "injectors": {"defaultRequire": 1}
+}

@@ -1,0 +1,24 @@
+# Local builds and Minecraft instances
+.gradle/
+build/
+run/
+logs/
+crash-reports/
+.idea/
+*.iml
+__pycache__/
+*.pyc
+.env
+.env.*
+dusmp-network-service.properties
+network-service.properties
+
+# Keep verification sources and deliberate example images. Live receipts, player data,
+# screenshots from staging, and local performance recordings stay in the operator workspace.
+/verification/**/*
+!/verification/**/
+!/verification/**/*.py
+!/verification/**/*.java
+!/verification/hats/trade-placement-tour.patch
+!/verification/camera-landscape/current/photo.webp
+!/verification/handset-1.9.1/*.png
