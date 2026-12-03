@@ -2,6 +2,7 @@ package net.dusmp.phone;
 
 import java.nio.file.*;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.client.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.gui.components.*;
@@ -678,6 +679,13 @@ public final class PhoneUiSmoke {
         var mc=Minecraft.getInstance();
         if(step<0 || delay-->0 || mc.getOverlay()!=null)return;
         try {
+            if(step>=3 && System.getenv("DUOS_COMMERCE_CHECK")!=null){CommerceFlowSmoke.tick(mc);return;}
+            if(step>=3 && System.getenv("DUOS_HATS_LAYOUT_CHECK")!=null){
+                hatsLayout(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
+            }
+            if(step>=3 && System.getenv("DUOS_PAYBRO_CHECK")!=null){
+                paybroLogin(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
+            }
             if(step==1 && System.getenv("DUOS_CALL_HUD_CHECK")!=null){CallVisualSmoke.tick(mc);return;}
             if(step==1 && System.getenv("DUOS_GRIP_CHECK")!=null){GripSettingsSmoke.tick(mc);return;}
             if(step==1 && System.getenv("DUOS_HEADS_CHECK")!=null){HeadRetentionSmoke.tick(mc);return;}
@@ -1349,6 +1357,182 @@ public final class PhoneUiSmoke {
             }
             default -> throw new IllegalStateException("Unexpected detail step "+step);
         }
+    }
+    private void hatsLayout(Minecraft mc)throws Exception{
+        switch(step){
+            case 3->{
+                waitFor(mc.screen instanceof PhoneScreen && me.guivnf.mods.hats.common.hat.HatRegistry.get("Top Hat")!=null);
+                HatsAppScreen.open(mc.screen);
+                GLFW.glfwSetCursorPos(mc.getWindow().getWindow(),4,4);GLFW.glfwPollEvents();
+            }
+            case 4->{verifyHatsLayout(mc);screenshot(mc,"hats-collection-fixed");widgets(mc,EditBox.class).getFirst().setValue("Top");}
+            case 5->{verifyHatsLayout(mc);screenshot(mc,"hats-search-fixed");press(mc,"Top Hat");}
+            case 6->{verifyHatsLayout(mc);screenshot(mc,"hats-selected-fixed");pressHatPreview(mc);}
+            case 7->{verifyHatsLayout(mc);screenshot(mc,"hats-detail-fixed");press(mc,"Colour");}
+            case 8->{
+                verifyHatsLayout(mc);screenshot(mc,"hats-colour-fixed");
+                if(widgets(mc,AbstractSliderButton.class).size()!=7)throw new IllegalStateException("Missing hat colour channels");
+                press(mc,"Back");press(mc,"Accessories");
+            }
+            case 9->{verifyHatsLayout(mc);screenshot(mc,"hats-accessories-fixed");press(mc,"Done");press(mc,"Equip");}
+            case 10->{waitFor(HatsCollection.equipped()!=null && hasButton(mc,"Take off"));verifyHatsLayout(mc);press(mc,"Back");}
+            case 11->{widgets(mc,EditBox.class).getFirst().setValue("");}
+            case 12->{verifyHatsLayout(mc);press(mc,"›");}
+            case 13->{verifyHatsLayout(mc);screenshot(mc,"hats-paging-fixed");press(mc,"Tools");}
+            case 14->{verifyHatsLayout(mc);press(mc,"Back");resizePaybro(mc,640,480,2);}
+            case 15->{verifyHatsLayout(mc);screenshot(mc,"hats-compact-fixed");widgets(mc,EditBox.class).getFirst().setValue("Top");}
+            case 16->{verifyHatsLayout(mc);pressHatPreview(mc);press(mc,"Colour");}
+            case 17->{verifyHatsLayout(mc);screenshot(mc,"hats-colour-compact-fixed");press(mc,"Back");press(mc,"Accessories");}
+            case 18->{verifyHatsLayout(mc);screenshot(mc,"hats-accessories-compact-fixed");press(mc,"Done");press(mc,"Back");widgets(mc,EditBox.class).getFirst().setValue("NoHatMatchesThisQuery");}
+            case 19->{verifyHatsLayout(mc);screenshot(mc,"hats-empty-fixed");widgets(mc,EditBox.class).getFirst().setValue("");resizePaybro(mc,1920,1080,4);}
+            case 20->{verifyHatsLayout(mc);screenshot(mc,"hats-scale4-fixed");
+                Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),
+                    "PASS Hats: collection, search, selected preview, detail, seven colour channels, accessories, authoritative equip, paging, tools and empty search. Visible controls/cards inside phone glass with no overlapping hitboxes at desktop, compact 640x480 scale 2 and desktop scale 4. Real screenshots captured.");
+                step=-1;mc.stop();
+            }
+            default->throw new IllegalStateException("Unexpected Hats layout step "+step);
+        }
+    }
+    private static void pressHatPreview(Minecraft mc)throws Exception{
+        var field=HatsAppScreen.class.getDeclaredField("gridWidth");field.setAccessible(true);
+        int width=CallBanner.phoneWidth(mc.screen.width,mc.screen.height);
+        double left=PhoneWindow.x(mc.screen.width,width)+14+field.getInt(mc.screen);
+        double top=CallBanner.contentY(mc.screen.height)+58;
+        var screen=mc.screen;
+        if(!screen.mouseClicked(left+5,top,0))throw new IllegalStateException("Hat preview cannot open fitting room");
+        screen.mouseReleased(left+5,top,0);
+    }
+    private static void verifyHatsLayout(Minecraft mc)throws Exception{
+        var screen=(HatsAppScreen)mc.screen;
+        int width=CallBanner.phoneWidth(screen.width,screen.height),height=CallBanner.contentHeight(screen.height);
+        int left=PhoneWindow.x(screen.width,width),top=CallBanner.contentY(screen.height);
+        var rects=new java.util.ArrayList<int[]>();var labels=new java.util.ArrayList<String>();
+        for(var widget:widgets(mc,AbstractWidget.class)){
+            if(!widget.visible || widget.getMessage().getString().equals("Home"))continue;
+            int upper=widget.getY(),bottom=widget.getBottom();
+            if(widget instanceof PhoneViewport.Clipped){
+                var clipTop=widget.getClass().getDeclaredField("clipTop");clipTop.setAccessible(true);
+                var clipBottom=widget.getClass().getDeclaredField("clipBottom");clipBottom.setAccessible(true);
+                upper=Math.max(upper,clipTop.getInt(widget));bottom=Math.min(bottom,clipBottom.getInt(widget));
+            }
+            if(bottom<=upper)continue;
+            if(widget.getX()<left+5 || widget.getRight()>left+width-5 || upper<top+5 || bottom>top+height-17)
+                throw new IllegalStateException("Hat control outside glass: "+widget.getMessage().getString());
+            for(int i=0;i<rects.size();i++){
+                var other=rects.get(i);
+                if(widget.getX()<other[2] && other[0]<widget.getRight() && upper<other[3] && other[1]<bottom)
+                    throw new IllegalStateException("Hat controls overlap: "+widget.getMessage().getString()+" / "+labels.get(i));
+            }
+            rects.add(new int[]{widget.getX(),upper,widget.getRight(),bottom});labels.add(widget.getMessage().getString());
+        }
+    }
+    /** Uses a separate game directory: no player password or existing save is changed. */
+    private void paybroLogin(Minecraft mc)throws Exception{
+        switch(step){
+            case 3->{
+                waitFor(mc.screen instanceof PhoneScreen);
+                PhonePreferences.PAYBRO_PASSWORD_HASH.set("");PhonePreferences.SPEC.save();
+                PaybroScreen.open(mc.screen);
+            }
+            case 4->{
+                button(mc,"Entrar");verifyPaybroLayout(mc);screenshot(mc,"paybro-login");
+                widgets(mc,EditBox.class).getFirst().setValue("paybro-smoke-pass");
+                press(mc,"Entrar");press(mc,"Entrar");
+            }
+            case 5->{
+                waitFor(Handset.idle() && hasButton(mc,"Transferir"));
+                verifyPaybroAccount(mc);verifyPaybroLayout(mc);screenshot(mc,"paybro-first-login");
+                if(!mc.getSingleplayerServer().submit(()->PaybroAccounts.get(mc.getSingleplayerServer()).hasPassword(mc.player.getUUID())).join())
+                    throw new IllegalStateException("First login did not save the server Paybro password");
+                PaybroScreen.open(null);
+            }
+            case 6->{
+                button(mc,"Entrar");
+                widgets(mc,EditBox.class).getFirst().setValue("wrong-paybro-password");
+                press(mc,"Entrar");
+            }
+            case 7->{
+                button(mc,"Entrar");
+                var field=PaybroScreen.class.getDeclaredField("status");field.setAccessible(true);
+                if(!"Senha do Paybro incorreta".equals(field.get(mc.screen)) || hasButton(mc,"Transferir"))
+                    throw new IllegalStateException("Wrong password was not rejected");
+                widgets(mc,EditBox.class).getFirst().setValue("paybro-smoke-pass");
+                mc.screen.keyPressed(GLFW.GLFW_KEY_ENTER,0,0);
+            }
+            case 8->{
+                waitFor(Handset.idle() && hasButton(mc,"Transferir"));
+                verifyPaybroAccount(mc);verifyPaybroLayout(mc);screenshot(mc,"paybro-login-success");press(mc,"Perfil / ID");
+            }
+            case 9->{press(mc,"Atualizar perfil");}
+            case 10->{
+                waitFor(Handset.idle());button(mc,"Atualizar perfil");verifyPaybroAccount(mc);
+                verifyPaybroLayout(mc);screenshot(mc,"paybro-profile");press(mc,"Início");press(mc,"Transferir");
+            }
+            case 11->{
+                verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer");press(mc,"Continuar");
+                // An offline known recipient is enough to review; no money is sent in this tour.
+                mc.getSingleplayerServer().submit(()->PaybroAccounts.get(mc.getSingleplayerServer()).ensure(UUID.fromString("00000000-0000-0000-0000-000000000999"),"TestRecipient","999")).join();
+                var fields=widgets(mc,EditBox.class);fields.get(0).setValue("999");fields.get(1).setValue("123456789");
+                press(mc,"Continuar");
+            }
+            case 12->{waitFor(hasButton(mc,"Confirmar envio"));verifyPaybroLayout(mc);screenshot(mc,"paybro-review");press(mc,"Editar");}
+            case 13->{
+                var fields=widgets(mc,EditBox.class);
+                if(!fields.get(0).getValue().equals("999") || !fields.get(1).getValue().equals("123456789"))
+                    throw new IllegalStateException("Review lost the transfer draft");
+                resizePaybro(mc,1280,720,2);
+            }
+            case 14->{verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer-compact");press(mc,"Continuar");}
+            case 15->{waitFor(hasButton(mc,"Confirmar envio"));verifyPaybroLayout(mc);screenshot(mc,"paybro-review-compact");press(mc,"Extrato");}
+            case 16->{verifyPaybroLayout(mc);screenshot(mc,"paybro-statement");resizePaybro(mc,1280,720,4);}
+            case 17->{verifyPaybroLayout(mc);screenshot(mc,"paybro-statement-scale4");press(mc,"Início");}
+            case 18->{
+                verifyPaybroLayout(mc);screenshot(mc,"paybro-home-scale4");
+                var field=PaybroScreen.class.getDeclaredField("account");field.setAccessible(true);
+                var profile=(com.google.gson.JsonObject)field.get(mc.screen);
+                profile.addProperty("name","Long_Player_Name");profile.addProperty("balanceCents",Long.MAX_VALUE);
+            }
+            case 19->{verifyPaybroLayout(mc);screenshot(mc,"paybro-long-values-scale4");press(mc,"Transferir");}
+            case 20->{verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer-scale4");press(mc,"Continuar");}
+            case 21->{waitFor(hasButton(mc,"Confirmar envio"));verifyPaybroLayout(mc);screenshot(mc,"paybro-review-scale4");press(mc,"Perfil / ID");}
+            case 22->{verifyPaybroLayout(mc);screenshot(mc,"paybro-profile-scale4");press(mc,"Sair");}
+            case 23->{verifyPaybroLayout(mc);screenshot(mc,"paybro-login-scale4");resizePaybro(mc,1920,1080,3);}
+            case 24->{
+                verifyPaybroLayout(mc);screenshot(mc,"paybro-sign-in");
+                widgets(mc,EditBox.class).getFirst().setValue("paybro-smoke-pass");press(mc,"Entrar");
+            }
+            case 25->{
+                waitFor(Handset.idle() && hasButton(mc,"Transferir"));verifyPaybroAccount(mc);verifyPaybroLayout(mc);
+                Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),
+                    "PASS Paybro: first login, wrong/correct password, Enter/button, live DuCurrency profile/balance, refresh, logout/relogin, transfer validation/review and retained draft. All controls inside handset glass, no overlapping hitboxes, at 1920x1080 scale 3 and 1280x720 scales 2/4. Captured real login, wallet, transfer, review, statement and profile screens, including long-value stress case. No money transferred.");
+                step=-1;mc.stop();
+            }
+            default->throw new IllegalStateException("Unexpected Paybro login step "+step);
+        }
+    }
+    private static void resizePaybro(Minecraft mc,int width,int height,int scale){
+        GLFW.glfwSetWindowSize(mc.getWindow().getWindow(),width,height);GLFW.glfwPollEvents();
+        mc.options.guiScale().set(scale);mc.resizeDisplay();
+    }
+    static void verifyPaybroLayout(Minecraft mc){
+        verifyLayout(mc);
+        var screen=mc.screen;
+        int width=CallBanner.phoneWidth(screen.width,screen.height),height=CallBanner.contentHeight(screen.height);
+        int left=PhoneWindow.x(screen.width,width)+5,top=CallBanner.contentY(screen.height)+5;
+        int right=left+width-10,bottom=top+height-22;
+        float scale=Math.min(1f,Math.min((width-10)/105f,(height-22)/157f));
+        for(var widget:widgets(mc,AbstractWidget.class)){
+            int pad=widget instanceof EditBox?Math.max(1,Math.round(4*scale)):0;
+            if(widget.getX()-pad<left || widget.getRight()+pad>right || widget.getY()<top || widget.getBottom()>bottom)
+                throw new IllegalStateException("Paybro control outside phone glass: "+widget.getMessage().getString());
+        }
+    }
+    private static void verifyPaybroAccount(Minecraft mc)throws Exception{
+        var field=PaybroScreen.class.getDeclaredField("account");field.setAccessible(true);
+        var profile=(com.google.gson.JsonObject)field.get(mc.screen);
+        if(!mc.player.getStringUUID().equals(PhoneScreen.str(profile,"id"))
+                || !PhoneScreen.str(profile,"number").matches("[0-9]{3}") || !profile.has("balanceCents"))
+            throw new IllegalStateException("Wallet did not receive the actual server account");
     }
     private void fail(Minecraft mc,Exception error){
         screenshot(mc,"failure");

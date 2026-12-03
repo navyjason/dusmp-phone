@@ -221,7 +221,7 @@ final class DuOsTheme {
         scaledLabel(g,time,left,y+7,1.3f*fit,PAPER);
         if(!game.isEmpty()){
             int gameX=left+(int)Math.ceil(localWidth*fit)+gap;
-            scaledLabel(g,game,gameX,y+7+Math.round(3.6f*fit),.85f*fit,MUTED);
+            scaledLabel(g,game,gameX,y+7,.85f*fit,MUTED);
         }
         int numberX=right-font.width("000"),iconX=numberX-11;
         int dateWidth=Math.max(1,iconX-left-3);

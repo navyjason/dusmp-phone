@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -36,12 +37,12 @@ public final class HatsAppScreen extends Screen implements PhoneWindow.Surface {
     private Boolean pendingWear;
     private long ackDeadline;
     private boolean wasCreative;
-    private int knownModels=-1, ticks, partsPage, x,y,w,h, top, tileW,tileH;
+    private int knownModels=-1, ticks, partsPage, x,y,w,h, top, tileW,tileH,columns,gridWidth,gridHeight;
     private String query="", status="";
     private float rotation,tilt=-8;
     private boolean turning;
     private EditBox search;
-    private DuOsButton previous,next;
+    private Button previous,next;
 
     private HatsAppScreen(Screen parent,boolean launcher){
         super(Component.literal(launcher?"Hats · Launcher":"Hats"));
@@ -88,13 +89,13 @@ public final class HatsAppScreen extends Screen implements PhoneWindow.Surface {
                 pendingWear=null;status=ok?"":"No update from server";changed=true;
             }
         }
-        if(changed && page!=Page.COLLECTION)controls();
+        if(changed)controls();
     }
     private void nav(Page destination){
         page=destination;status="";turning=false;controls();
     }
-    private DuOsButton button(int left,int dy,int width,String label,DuOsButton.Style style,Runnable action){
-        return addRenderableWidget(new DuOsButton(x+left,y+dy,width,17,label,style,action));
+    private Button button(int left,int dy,int width,String label,DuOsButton.Style style,Runnable action){
+        return addRenderableWidget(new HatButton(x+left,y+dy,width,label,style,action));
     }
     private void pair(int dy,String left,Runnable first,String right,Runnable second){
         int half=(w-23)/2;
@@ -109,24 +110,37 @@ public final class HatsAppScreen extends Screen implements PhoneWindow.Surface {
         addRenderableWidget(new DuOsButton(x+w/2-12,y+h-16,24,12,"Home",DuOsButton.Style.HOME,()->Handset.open("Home")));
         switch(page){
             case COLLECTION -> {
-                search=addRenderableWidget(new EditBox(font,x+11,y+34,w-81,16,Component.literal("Search hats")));
-                search.setMaxLength(80);search.setValue(query);search.setHint(Component.literal("Search hats"));
+                search=addRenderableWidget(new SearchField(x+10,y+34,w-46,16));
+                search.setMaxLength(80);search.setValue(query);
+                search.setHint(Component.literal(font.width("Buscar")<=search.getInnerWidth()?"Buscar":"..."));
                 search.setResponder(value->{query=value;hatScroll.reset();filtered=HatsCollection.filter(available,query,sort);refreshCards();});
                 if(focused){setFocused(search);search.setCursorPosition(Math.min(query.length(),cursor));}
-                button(w-66,33,56,sort.label,DuOsButton.Style.QUIET,()->{
+                button(w-32,33,22,"↕",DuOsButton.Style.QUIET,()->{
                     var orders=HatsCollection.Sort.values();sort=orders[(sort.ordinal()+1)%orders.length];
                     filtered=HatsCollection.filter(available,query,sort);hatScroll.reset();controls();
-                }).setTooltip(Tooltip.create(Component.literal("Sort hats")));
+                }).setTooltip(Tooltip.create(Component.literal("Sort hats · "+sort.label)));
                 top=54;
-                int room=h-top-68;
+                gridHeight=Math.max(1,h-top-68);
+                int room=gridHeight;
                 int rows=Math.clamp(room/51,1,3);
-                tileW=(w-23)/2;tileH=Math.max(22,(room-3*(rows-1))/rows);
-                previous=button(10,h-64,28,"‹",DuOsButton.Style.QUIET,()->step(-1));
-                next=button(w-38,h-64,28,"›",DuOsButton.Style.QUIET,()->step(1));
+                // Count columns from the actual grid width, leaving the fitting-room
+                // pane its own space. Never squeeze two minimum-width cards into it.
+                gridWidth=draft==null?w-20:Math.max(24,(w-26)*2/3);
+                columns=Math.clamp((gridWidth+3)/41,1,2);
+                tileW=(gridWidth-3*(columns-1))/columns;
+                tileH=Math.max(30,(room-3*(rows-1))/rows);
+                previous=button(10,h-64,17,"‹",DuOsButton.Style.QUIET,()->step(-1));
+                next=button(w-27,h-64,17,"›",DuOsButton.Style.QUIET,()->step(1));
                 previous.setTooltip(Tooltip.create(Component.literal("Previous page")));
                 next.setTooltip(Tooltip.create(Component.literal("Next page")));
                 if(launcher)button(10,h-42,w-20,"Random hat",DuOsButton.Style.PRIMARY,()->chooseAmmo(null));
-                else pair(h-42,"Trade",()->HatTradeScreens.open(this),"Tools",()->nav(Page.TOOLS));
+                else if(draft==null)pair(h-42,"Trade",()->HatTradeScreens.open(this),"Tools",()->nav(Page.TOOLS));
+                else {
+                    int half=(w-23)/2;
+                    boolean equipped=HatsCollection.matches(draft,worn);
+                    button(10,h-42,half,equipped?"Take off":"Equip",DuOsButton.Style.PRIMARY,()->wear(!equipped)).active=pendingWear==null;
+                    button(13+half,h-42,w-23-half,"Tools",DuOsButton.Style.NORMAL,()->nav(Page.TOOLS));
+                }
                 refreshCards();
             }
             case DETAIL -> {
@@ -156,8 +170,8 @@ public final class HatsAppScreen extends Screen implements PhoneWindow.Surface {
         for(var card:cards)removeWidget(card);
         cards.clear();
         var cells=new PhoneViewport.Cell[filtered.size()];
-        for(int i=0;i<cells.length;i++)cells[i]=new PhoneViewport.Cell((i%2)*(tileW+3),i/2*(tileH+3),tileH);
-        collection=new PhoneViewport<>(hatScroll,x+10,y+top,w-20,h-top-68,false,cells,
+        for(int i=0;i<cells.length;i++)cells[i]=new PhoneViewport.Cell((i%columns)*(tileW+3),i/columns*(tileH+3),tileH);
+        collection=new PhoneViewport<>(hatScroll,x+10,y+top,gridWidth,gridHeight,false,cells,
                 i->new HatCard(0,0,tileW,tileH,filtered.get(i)),
                 card->{cards.add(card);addWidget(card);},card->{cards.remove(card);removeWidget(card);});
         collection.position(System.nanoTime());
@@ -215,6 +229,9 @@ public final class HatsAppScreen extends Screen implements PhoneWindow.Surface {
         return fittingRoom() && mx>=x+10 && mx<x+10+previewWidth() && my>=y+34 && my<y+34+previewHeight();
     }
     @Override public boolean mouseClicked(double mx,double my,int button){
+        if(button==0 && page==Page.COLLECTION && draft!=null && overWardrobePreview(mx,my)){
+            nav(Page.DETAIL);return true;
+        }
         if(button==0 && overPreview(mx,my)){turning=true;setFocused(null);return true;}
         return super.mouseClicked(mx,my,button);
     }
@@ -256,18 +273,22 @@ public final class HatsAppScreen extends Screen implements PhoneWindow.Surface {
             case DETAIL -> HatsCollection.name(draft);
             case COLOUR -> "Colour";case ACCESSORIES -> "Accessories";case TOOLS -> "Hat tools";
         };
-        DuOsTheme.title(g,x,y,w,heading,AppTile.App.HATS,false);
+        DuOsTheme.title(g,x,y,w,"",AppTile.App.HATS,false);
+        fitted(g,heading,x+50,y+13,w-57,.9f,DuOsTheme.PAPER);
+        g.enableScissor(x+5,y+5,x+w-5,y+h-17);
+        try{
         if(page==Page.COLLECTION){
             if(filtered.isEmpty()){
                 String empty=query.isBlank()?(launcher?"No launchable hats":"No hats collected"):"No matching hats";
-                g.drawCenteredString(font,empty,x+w/2,y+top+16,DuOsTheme.MUTED);
+                fitted(g,empty,x+12,y+top+16,gridWidth-4,.75f,DuOsTheme.MUTED);
             }
             int offset=hatScroll.step(System.nanoTime()),stride=tileH+3;
-            int first=Math.min(filtered.size(),(offset+3)/stride*2+1);
-            int last=Math.min(filtered.size(),((offset+collection.height()+stride-1)/stride)*2);
+            int first=Math.min(filtered.size(),offset/stride*columns+1);
+            int last=Math.min(filtered.size(),((offset+collection.height()+stride-1)/stride)*columns);
             String range=filtered.isEmpty()?"0 hats":first+"–"+last+" / "+filtered.size();
             previous.active=!hatScroll.atStart();next.active=!hatScroll.atEnd();
-            g.drawCenteredString(font,range,x+w/2,y+h-59,DuOsTheme.MUTED);
+            centered(g,range,x+30,y+h-59,w-60,.75f,DuOsTheme.MUTED);
+            if(draft!=null)renderWardrobePreview(g,mx,my);
         }else if(page==Page.DETAIL || page==Page.COLOUR || page==Page.ACCESSORIES){
             int left=x+10,upper=y+34;
             int wid=previewWidth(),high=previewHeight();
@@ -282,18 +303,47 @@ public final class HatsAppScreen extends Screen implements PhoneWindow.Surface {
             preview(g,draft,left,upper,wid,page==Page.DETAIL?high-14:high,rotation,tilt);
             if(page==Page.DETAIL){
                 String hint="Drag or use arrow keys";
-                int hintWidth=font.width(hint)+7;
-                g.fill(left+3,upper+high-13,left+3+hintWidth,upper+high-2,0xd0182733);
-                g.drawString(font,hint,left+6,upper+high-12,0xffeeeae1,false);
+                g.fill(left+3,upper+high-13,left+wid-3,upper+high-2,0xd0182733);
+                fitted(g,hint,left+6,upper+high-11,wid-12,.65f,0xffeeeae1);
             }
         }
-        if(!status.isEmpty())g.drawString(font,font.plainSubstrByWidth(status,w/2-24),x+10,y+h-14,0xffffdc9e,false);
+        if(!status.isEmpty())fitted(g,status,x+10,y+h-23,w-20,.6f,DuOsTheme.AMBER);
         else if(launcher && page==Page.COLLECTION){
             String current=DuOsHats.selectedLauncher();
-            g.drawString(font,font.plainSubstrByWidth("Next hat  "+(current==null?"Random":current),w-61),x+10,y+h-14,DuOsTheme.MUTED,false);
+            fitted(g,"Next hat  "+(current==null?"Random":current),x+10,y+h-23,w-20,.6f,DuOsTheme.MUTED);
         }
         super.render(g,mx,my,dt);
         if(collection!=null)collection.render(g,mx,my,dt);
+        }finally{g.disableScissor();}
+    }
+
+    /** The WardrobeScreen fitting-room pane, condensed for the phone viewport. */
+    private void renderWardrobePreview(GuiGraphics g,int mx,int my){
+        int left=x+14+gridWidth,upper=y+top,wid=w-24-gridWidth,high=gridHeight;
+        DuOsTheme.cut(g,left,upper,wid,high,2,DuOsTheme.SURFACE);
+        g.fill(left+2,upper+high*4/5,left+wid-2,upper+high-3,DuOsTheme.RAISED);
+        g.fill(left+2,upper+high*4/5,left+wid-2,upper+high*4/5+1,DuOsTheme.LINE);
+        preview(g,draft,left+2,upper+2,wid-4,Math.max(8,high-24),rotation,tilt);
+        caption(g,HatsCollection.name(draft),left+3,upper+high-19,wid-6,.66f);
+        if(overWardrobePreview(mx,my))setTooltipForNextRenderPass(Component.literal(HatsCollection.name(draft)+" · Open fitting room"));
+    }
+    private boolean overWardrobePreview(double mx,double my){
+        return mx>=x+14+gridWidth && mx<x+w-10 && my>=y+top && my<y+top+gridHeight;
+    }
+    private void fitted(GuiGraphics g,String text,int left,int upper,int width,float scale,int colour){
+        float fit=Math.min(scale,Math.max(1,width)/(float)Math.max(1,font.width(text)));
+        g.pose().pushPose();g.pose().translate(left,upper,0);g.pose().scale(fit,fit,1);
+        g.drawString(font,text,0,0,colour,false);g.pose().popPose();
+    }
+    private void centered(GuiGraphics g,String text,int left,int upper,int width,float scale,int colour){
+        float fit=Math.min(scale,Math.max(1,width)/(float)Math.max(1,font.width(text)));
+        fitted(g,text,left+Math.max(0,(width-Math.round(font.width(text)*fit))/2),upper,width,fit,colour);
+    }
+    private void caption(GuiGraphics g,String name,int left,int upper,int width,float scale){
+        var lines=font.split(Component.literal(name),Math.max(1,(int)(width/scale)));
+        g.pose().pushPose();g.pose().translate(left,upper,0);g.pose().scale(scale,scale,1);
+        for(int i=0;i<Math.min(2,lines.size());i++)g.drawString(font,lines.get(i),0,i*11,DuOsTheme.PAPER,false);
+        g.pose().popPose();
     }
     @Override public void setFocused(net.minecraft.client.gui.components.events.GuiEventListener target){
         super.setFocused(target);
@@ -319,20 +369,47 @@ public final class HatsAppScreen extends Screen implements PhoneWindow.Surface {
             var def=HatRegistry.get(hat.getRegistryKey());
             String rarity=def.getRarity().name().toLowerCase(java.util.Locale.ROOT);
             setTooltip(Tooltip.create(Component.literal(HatsCollection.name(hat)+" · "+rarity+(hat.count>1?" ×"+hat.count:""))));
+            setTooltipDelay(java.time.Duration.ofMillis(700));
         }
         @Override public void onPress(){
-            draft=HatsCollection.preview(hat);rotation=0;tilt=-8;pendingWear=null;nav(Page.DETAIL);
+            if(draft!=null && draft.getRegistryKey().equals(hat.getRegistryKey())){nav(Page.DETAIL);return;}
+            draft=HatsCollection.preview(hat);rotation=0;tilt=-8;pendingWear=null;controls();
+            int selected=filtered.indexOf(hat);
+            if(selected>=0){hatScroll.snap(selected/columns*(tileH+3));collection.position(System.nanoTime());}
         }
         @Override protected void updateWidgetNarration(NarrationElementOutput out){defaultButtonNarrationText(out);}
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float dt){
             int left=getX(),upper=getY(),wid=getWidth(),high=getHeight();
             DuOsTheme.cut(g,left,upper,wid,high,2,isHoveredOrFocused()?DuOsTheme.MINT:DuOsTheme.LINE);
             DuOsTheme.cut(g,left+1,upper+1,wid-2,high-2,1,DuOsTheme.SURFACE);
-            preview(g,hat,left+2,upper+2,wid-4,high-16,0,-8);
+            // Keep the model inside the card; the title strip must never be
+            // covered by the preview on the narrow phone layout.
+            preview(g,hat,left+2,upper+2,wid-4,Math.max(8,high-24),0,-8);
             if(ClientFavourites.isFavourite(hat.name))g.drawString(font,"★",left+3,upper+3,DuOsTheme.AMBER,false);
             if(worn!=null && worn.getRegistryKey().equals(hat.getRegistryKey()))g.drawString(font,"✓",left+wid-10,upper+3,DuOsTheme.MINT,false);
-            String text=font.plainSubstrByWidth(getMessage().getString(),wid-6);
-            g.drawString(font,text,left+4,upper+high-11,DuOsTheme.PAPER,false);
+            g.fill(left+2,upper+high-21,left+wid-2,upper+high-2,DuOsTheme.SURFACE);
+            caption(g,getMessage().getString(),left+4,upper+high-19,wid-8,.75f);
+        }
+    }
+    private final class SearchField extends EditBox{
+        SearchField(int left,int top,int width,int height){super(HatsAppScreen.this.font,left,top,width,height,Component.literal("Search hats"));}
+        @Override public void renderWidget(GuiGraphics g,int mx,int my,float dt){
+            g.enableScissor(getX(),getY(),getRight(),getBottom());
+            try{super.renderWidget(g,mx,my,dt);}finally{g.disableScissor();}
+        }
+    }
+    private final class HatButton extends Button{
+        private final DuOsButton.Style style;
+        HatButton(int left,int top,int width,String label,DuOsButton.Style style,Runnable run){
+            super(left,top,width,17,Component.literal(label),button->run.run(),DEFAULT_NARRATION);this.style=style;
+        }
+        @Override public void renderWidget(GuiGraphics g,int mx,int my,float dt){
+            int fill=style==DuOsButton.Style.PRIMARY?DuOsTheme.accentSurface(DuOsTheme.INK,26)
+                    :style==DuOsButton.Style.QUIET?DuOsTheme.SURFACE:DuOsTheme.RAISED;
+            int edge=style==DuOsButton.Style.QUIET?DuOsTheme.SURFACE:DuOsTheme.LINE;
+            DuOsTheme.cut(g,getX(),getY(),getWidth(),getHeight(),1,isHoveredOrFocused() && active?DuOsTheme.MINT:edge);
+            DuOsTheme.cut(g,getX()+1,getY()+1,getWidth()-2,getHeight()-2,1,!active?DuOsTheme.SURFACE:fill);
+            centered(g,getMessage().getString(),getX()+3,getY()+5,getWidth()-6,.85f,active?DuOsTheme.PAPER:DuOsTheme.MUTED);
         }
     }
     private final class ColourSlider extends AbstractSliderButton{
@@ -355,7 +432,7 @@ public final class HatsAppScreen extends Screen implements PhoneWindow.Surface {
             DuOsTheme.cut(g,left,upper,wid,high,1,isHoveredOrFocused()?DuOsTheme.MINT:DuOsTheme.LINE);
             g.fill(left+1,upper+1,left+wid-1,upper+high-1,DuOsTheme.SURFACE);
             g.fill(left+1,upper+1,left+1+(int)((wid-2)*value),upper+high-1,DuOsTheme.mix(DuOsTheme.INK,DuOsTheme.accent(),39));
-            g.drawString(font,font.plainSubstrByWidth(getMessage().getString(),wid-5),left+3,upper+(high-font.lineHeight)/2+1,DuOsTheme.PAPER,false);
+            fitted(g,getMessage().getString(),left+3,upper+(high-6)/2,wid-6,.65f,DuOsTheme.PAPER);
         }
     }
 }

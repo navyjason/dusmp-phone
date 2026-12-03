@@ -1,5 +1,20 @@
 # DuOS for Islands and Adventure
 
+## Paybro, shops and digital ID — 1.10.1
+
+Open **Paybro** and create a separate Paybro password on first use. Send money
+to a known player's name or account number, review the recipient and amount,
+then confirm. Activity includes transfers and shop purchases with copyable
+receipts. **Shops** lists sales displays and shelves within eight blocks.
+
+Open **ID** to view your completed DuCard portrait and profile. **Document**
+shows the digital card; **Details** scrolls through the saved fields. The app
+reads your own document. Paybro and ID use the selected Minecraft language.
+
+Install the matching DuCurrency 1.4.1, DuCommerce 1.1.0 and DuCard 1.0.1 jars
+alongside DuOS. DuCurrency's old balance overlay is removed; its coin appears
+beside the available balance inside Paybro.
+
 This kit contains the DuOS handset, Camerapture and Plasmo Voice for the Minecraft 1.21.1 NeoForge profile on Java 21.
 
 1. Close Minecraft. Open the `mods` directory in the DuSMP profile you use to play.

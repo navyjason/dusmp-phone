@@ -753,6 +753,8 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                     listMode="";
                     if(app==AppTile.App.CAMERA)Media.capture(this);
                     else if(app==AppTile.App.HATS)Handset.openHats(this);
+                    else if(app==AppTile.App.PAYBRO)PaybroScreen.open(this);
+                    else if(app==AppTile.App.ID)IdentityScreen.open(this);
                     else go(app.label);
                 }));
             }

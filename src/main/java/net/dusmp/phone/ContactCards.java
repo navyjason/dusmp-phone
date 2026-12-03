@@ -3,6 +3,7 @@ package net.dusmp.phone;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Optional;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -45,6 +46,20 @@ final class ContactCards {
         registrar.playToClient(Card.TYPE,Card.CODEC,(card,ctx)->Handset.receiveCard(card));
     }
     static void cache(UUID player,String number){if(number.matches("[0-9]{3}"))numbers.put(player,number);}
+    static String ensure(UUID player){
+        return numbers.computeIfAbsent(player,id -> {
+            int candidate=Math.floorMod(id.hashCode(),1000);
+            for(int i=0;i<1000;i++){
+                String value=String.format("%03d",(candidate+i)%1000);
+                if(!numbers.containsValue(value))return value;
+            }
+            return "";
+        });
+    }
+    static String numberOf(UUID player){return numbers.getOrDefault(player,"");}
+    static Optional<UUID> playerFor(String number){
+        return numbers.entrySet().stream().filter(entry->entry.getValue().equals(number)).map(Map.Entry::getKey).findFirst();
+    }
     static void forget(UUID player){numbers.remove(player);sentAt.remove(player);}
     static void clear(){numbers.clear();sentAt.clear();}
 }

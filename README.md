@@ -6,6 +6,17 @@ Press **0** and right-click to open the phone. **DuSocial** handles DMs, groups,
 
 ## Build
 
+DuOS 1.10.1 adds Paybro payments and nearby DuCommerce offers, plus the ID app
+with the player's own DuCard portrait and fields. Paybro has its own password,
+server balances, activity and copyable receipts. Its balance card uses the
+DuCurrency coin; the balance overlay above the hunger bar has been removed in
+DuCurrency 1.4.1. Paybro and ID follow Minecraft's selected language, with English
+and Portuguese translations. The Hats handset screens also fit compact layouts.
+
+Install DuCurrency 1.4.1, DuCommerce 1.1.0 and DuCard 1.0.1 on client and server
+to enable these integrations. The existing phone, voice and camera dependencies
+remain required as documented below.
+
 Install a Java 21 JDK. From the repository root run `./gradlew build` on Linux or macOS, or the following on Windows.
 
 ```powershell

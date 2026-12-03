@@ -50,6 +50,7 @@ final class Backend {
         NetworkPictures.start();
     }
     static void stop() {
+        PaybroBridge.clear();
         NetworkPictures.stop();
         ContactCards.clear();
         if (io!=null) io.shutdownNow();
@@ -59,6 +60,7 @@ final class Backend {
         endpoint=null; token=null; inbound.clear(); busy.clear();
     }
     static void forget(ServerPlayer player,boolean respawn) {
+        PaybroBridge.forget(player);
         var session=watched.remove(player);
         if(session!=null)session.close(respawn);
         inbound.remove(player); busy.remove(player); ContactCards.forget(player.getUUID());
@@ -139,6 +141,21 @@ final class Backend {
         if (current != player) {
             if (current != null && current.connection == player.connection)
                 error(current, requestId, "Player respawned. Try the phone action again.");
+            return;
+        }
+        JsonObject localIntent = smallIntent;
+        if (localIntent == null) {
+            try { localIntent = JsonParser.parseString(body).getAsJsonObject(); }
+            catch (RuntimeException invalid) { error(player, requestId, "Invalid phone request"); return; }
+        }
+        String requestedAction = localIntent.has("action") ? localIntent.get("action").getAsString() : "";
+        if (requestedAction.equals("id_document")) {
+            server.execute(delivery(player, requestId, IdentityBridge.document(player), null, null, null));
+            return;
+        }
+        if (requestedAction.startsWith("paybro_")) {
+            JsonObject result = PaybroBridge.handle(player, localIntent);
+            server.execute(delivery(player, requestId, result, null, null, null));
             return;
         }
         if (endpoint == null || !busy.add(player)) {

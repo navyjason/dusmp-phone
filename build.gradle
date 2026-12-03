@@ -61,6 +61,11 @@ def resolveCamera = tasks.register('resolveCamera') {
 }
 dependencies { compileOnly files(cameraJar).builtBy(resolveCamera) }
 
+// The dev client must load the same verified artifacts it already uses to compile.
+// Keep these runtime-only so they are available for local screenshots without
+// bundling Plasmo Voice or Camerapture into the phone jar.
+dependencies { runtimeOnly files(voiceJar, cameraJar).builtBy(resolveVoice, resolveCamera) }
+
 if (project.hasProperty('cameraCheck')) {
     sourceSets {
         gameTest {
@@ -156,4 +161,13 @@ if (providers.gradleProperty('phoneUiSmoke').isPresent()) {
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
     neoForge.mods.dusmp_phone.sourceSet(sourceSets.uiSmoke)
+    if (providers.gradleProperty('paybroLoginCheck').isPresent()) {
+        neoForge.runs.client.gameDirectory = layout.buildDirectory.dir('paybro-login-check').get().asFile
+    }
+    if (providers.gradleProperty('hatsLayoutCheck').isPresent()) {
+        neoForge.runs.client.gameDirectory = layout.buildDirectory.dir('hats-layout-check').get().asFile
+    }
+    if (providers.gradleProperty('commerceCheck').isPresent()) {
+        neoForge.runs.client.gameDirectory = layout.buildDirectory.dir('paybro-commerce-check').get().asFile
+    }
 }
