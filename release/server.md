@@ -21,6 +21,8 @@ During the proxy restart, replace the previous phone calls and DuSMP Network Cha
 
 Use the DuSMP Network Service with confirmed Global admission and the existing Global Discord relay. Network Chat 1.2.3 acknowledges the signed message after service acceptance and restores interrupted deliveries. The RC's Quack channel ID is `1577428848025407588`. The operator directory contains the game and proxy jars. The service is deployed through the existing DuSMP Network Service workflow.
 
+DuOS **1.9.2** uses the Network Service identity directory for player names, including offline contacts. Install the matching service before updating the player profile.
+
 DuOS **1.9.1** adds the authenticated `recipients` read and allows the existing `dm` action to take the UUID of an online player. Update the Network Service before distributing the new client. The directory uses the existing phone presence and contacts tables on Islands and Adventure. The game server channel and Velocity plugins remain compatible.
 
 For **DuOS 1.9.0**, deploy the Network Service with the Home photo selector before updating the player profile. The handset requests a single thumbnail through the authenticated `open` action with `homePhoto=true`. The service reads the requesting player's existing gallery index and stored thumbnails. This upgrade reuses the 1.8.0 database schema and proxy plugins.

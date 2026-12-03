@@ -33,7 +33,7 @@ final class SocialBubble extends PhoneRow {
         time=CLOCK.format(Instant.ofEpochMilli(row.get("created").getAsLong()));
         var font=Handset.mc.font;
         String text=PhoneScreen.str(row,"text");
-        mention=!mine && PhoneRow.mentions(text,Handset.mc.player.getGameProfile().getName());
+        mention=!mine && PhoneRow.mentionsReader(text);
         int ms=ClipLength.from(row,"durationMs");
         voiceLabel=type.equals("voice")?(ms>0?"▶ "+ClipLength.time(ms):"▶ Play"):"";
         int max=right-left-Math.max(25,(right-left)/6);

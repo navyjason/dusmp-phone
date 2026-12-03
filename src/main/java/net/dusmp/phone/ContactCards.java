@@ -40,7 +40,7 @@ final class ContactCards {
             if(last!=null && time-last<3_000_000_000L)return;
             sentAt.put(player.getUUID(),time);
             PacketDistributor.sendToPlayer(target,new Card(player.getGameProfile().getName(),number));
-            player.displayClientMessage(net.minecraft.network.chat.Component.literal("Contact card offered to "+target.getGameProfile().getName()),true);
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal("Contact card offered"),true);
         });
         registrar.playToClient(Card.TYPE,Card.CODEC,(card,ctx)->Handset.receiveCard(card));
     }

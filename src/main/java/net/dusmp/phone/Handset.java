@@ -36,7 +36,7 @@ public final class Handset {
     private static long globalSeq=-1,teamSeq=-1;
     private static long privateSeq=-1;
     private static String team="",teamName="";
-    static String myNumber="";
+    static String myNumber="",myName="";
     private static long lastServiceReply;
     static int signalBars(){
         if(!supportsPhone() || mc.player==null || lastServiceReply==0 || System.nanoTime()-lastServiceReply>30_000_000_000L)return 0;
@@ -76,6 +76,14 @@ public final class Handset {
     private static void equip(boolean held){equipped=held;syncEquip();}
     static boolean hasNotification(){return unread>0 || !cards.isEmpty();}
     static void receiveCard(ContactCards.Card card) {
+        var q = new JsonObject();
+        q.addProperty("number",card.number());
+        request("card_name",q,r->{
+            String name=PhoneScreen.str(r,"name");
+            addCard(new ContactCards.Card(name.isBlank()?card.name():name,card.number()));
+        });
+    }
+    private static void addCard(ContactCards.Card card) {
         cards.removeIf(old->old.number().equals(card.number()));
         while(cards.size()>=12)cards.removeLast();
         cards.addFirst(card);
@@ -106,7 +114,7 @@ public final class Handset {
         bus.addListener((ClientPlayerNetworkEvent.LoggingIn e)->silent=PhonePreferences.SILENT.get());
         bus.addListener((ClientPlayerNetworkEvent.LoggingOut e)->{
             privateReads.clear();
-            equipped=false;owner=null;visible.clear(); pending.clear(); waiting.clear(); cards.clear(); unread=0; myNumber="";lastServiceReply=0;globalSeq=teamSeq=privateSeq=-1;team="";teamName="";lastHudTab="global"; HomePhoto.clearSession(); PhoneScreen.clearSession(); Calls.reset();
+            equipped=false;owner=null;visible.clear(); pending.clear(); waiting.clear(); cards.clear(); unread=0; myNumber="";myName="";lastServiceReply=0;globalSeq=teamSeq=privateSeq=-1;team="";teamName="";lastHudTab="global"; HomePhoto.clearSession(); PhoneScreen.clearSession(); Calls.reset();
         });
         bus.addListener((InputEvent.MouseScrollingEvent e)->{
             if (mc.screen!=null || mc.player==null || !supportsPhone() || e.getScrollDeltaY()==0) return;
@@ -226,7 +234,7 @@ public final class Handset {
             if(r.has("privateSeq"))privateSeq=Math.max(privateSeq,r.get("privateSeq").getAsLong());
             var current=PhoneScreen.visible(mc.screen);
             if(count!=unread && current!=null)current.unreadChanged();
-            unread=count;myNumber=PhoneScreen.str(r,"number");
+            unread=count;myNumber=PhoneScreen.str(r,"number");myName=PhoneScreen.str(r,"myName");
             globalSeq=r.get("globalSeq").getAsLong();teamSeq=r.get("teamSeq").getAsLong();team=PhoneScreen.str(r,"team");
             teamName=PhoneScreen.str(r,"teamName");
             if(current!=null)current.teamChanged(team,teamName);

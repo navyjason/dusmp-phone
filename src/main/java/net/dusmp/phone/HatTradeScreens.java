@@ -29,6 +29,38 @@ final class HatTradeScreens extends HatsToolScreen {
     private enum Page { PEOPLE, INBOX, BUILDER, ITEM, REVIEW, INCOMING, LINE }
     private Page page=Page.PEOPLE;
     private UUID target,offerId;
+    private final Map<UUID,String> names=new LinkedHashMap<>();
+    private boolean readingNames;
+    private long nextNamesRead;
+
+    @Override public void tick(){
+        super.tick();
+        if(readingNames || System.nanoTime()<nextNamesRead || !Handset.idle())return;
+        var ids=new java.util.LinkedHashSet<UUID>();
+        ClientTradeState.getNearby().forEach(p->ids.add(p.uuid()));
+        ClientTradeState.getIncomingOffers().forEach(o->ids.add(o.senderUuid));
+        if(target!=null)ids.add(target);
+        var players=new com.google.gson.JsonArray();
+        ids.stream().filter(id->!names.containsKey(id)).limit(64).forEach(id->players.add(id.toString()));
+        nextNamesRead=System.nanoTime()+2_000_000_000L;
+        if(players.isEmpty())return;
+        var q=new com.google.gson.JsonObject();q.add("players",players);
+        readingNames=true;
+        Handset.request("player_names",q,r->{
+            readingNames=false;
+            if(!r.has("names"))return;
+            var found=r.getAsJsonObject("names");
+            for(var id:players){
+                String key=id.getAsString();
+                names.put(UUID.fromString(key),PhoneScreen.str(found,key));
+            }
+            if(Minecraft.getInstance().screen==this)changed();
+        });
+    }
+    private String playerName(UUID id,String account){
+        String name=names.get(id);
+        return name==null || name.isEmpty()?account:name;
+    }
     private String targetName="",query="",selectedLine="";
     private Page lineParent;
     private EditBox search;
@@ -92,7 +124,7 @@ final class HatTradeScreens extends HatsToolScreen {
         }
     }
     @Override String heading(){return switch(page){
-        case PEOPLE,INBOX->"Hat trades";case BUILDER->targetName;case ITEM->item.name;
+        case PEOPLE,INBOX->"Hat trades";case BUILDER->playerName(target,targetName);case ITEM->item.name;
         case REVIEW->"Review trade";case INCOMING->"Trade offer";case LINE->"Trade detail";
     };}
     @Override void controls(){
@@ -100,8 +132,8 @@ final class HatTradeScreens extends HatsToolScreen {
         if(page==Page.PEOPLE || page==Page.INBOX){
             pair(32,"Nearby",()->{show(Page.PEOPLE);requestNearby();},"Offers ("+ClientTradeState.getIncomingOffers().size()+")",()->show(Page.INBOX));
             if(page==Page.PEOPLE){
-                list(ClientTradeState.getNearby(),55,h-31,e->e.name(),e->choosePartner(e.uuid(),e.name()));
-            }else list(List.copyOf(ClientTradeState.getIncomingOffers()),55,h-31,o->o.senderName,o->{offerId=o.offerId;show(Page.INCOMING);});
+                list(ClientTradeState.getNearby(),55,h-31,e->playerName(e.uuid(),e.name()),e->choosePartner(e.uuid(),e.name()));
+            }else list(List.copyOf(ClientTradeState.getIncomingOffers()),55,h-31,o->playerName(o.senderUuid,o.senderName),o->{offerId=o.offerId;show(Page.INCOMING);});
         }else if(page==Page.BUILDER)builder();
         else if(page==Page.ITEM)itemControls();
         else if(page!=Page.LINE)review();
@@ -167,7 +199,8 @@ final class HatTradeScreens extends HatsToolScreen {
         if(incoming!=null)pair(h-46,"Decline",()->respond(false),"Accept trade",()->respond(true));
         else button(10,h-46,w-20,17,"Send offer",DuOsButton.Style.PRIMARY,()->{
             NetworkManager.sendToServer(HatsNetwork.SEND_TRADE_OFFER,PacketSendTradeOffer.encode(target,units(offered),units(requested)));
-            closeBuilder();show(Page.PEOPLE);requestNearby();status="Offer sent to "+targetName;
+            String recipient=playerName(target,targetName);
+            closeBuilder();show(Page.PEOPLE);requestNearby();status="Offer sent to "+recipient;
         });
     }
     private void respond(boolean accept){
@@ -181,11 +214,11 @@ final class HatTradeScreens extends HatsToolScreen {
         if(page==Page.PEOPLE && ClientTradeState.getNearby().isEmpty())label(g,10,57,ClientTradeState.isNearbyReceived()?"No players in range":"Looking for nearby players",DuOsTheme.MUTED);
         if(page==Page.INBOX && ClientTradeState.getIncomingOffers().isEmpty())label(g,10,57,"No trade offers",DuOsTheme.MUTED);
         if(page==Page.ITEM)label(g,10,34,"Selected "+item.count+" of "+available.count,DuOsTheme.MINT);
-        if(page==Page.REVIEW)label(g,10,35,"Trade with "+targetName,DuOsTheme.MINT);
+        if(page==Page.REVIEW)label(g,10,35,"Trade with "+playerName(target,targetName),DuOsTheme.MINT);
         if(page==Page.INCOMING){
             var o=ClientTradeState.getIncomingOffer(offerId);if(o==null)return;
             long left=Math.max(0,TradeOffer.EXPIRY_MS-(System.currentTimeMillis()-o.createdAtClientMs))/1000;
-            label(g,10,35,o.senderName+"  ·  "+String.format(Locale.ROOT,"%d:%02d",left/60,left%60),DuOsTheme.MINT);
+            label(g,10,35,playerName(o.senderUuid,o.senderName)+"  ·  "+String.format(Locale.ROOT,"%d:%02d",left/60,left%60),DuOsTheme.MINT);
         }
     }
     @Override public boolean keyPressed(int key,int scan,int mods){

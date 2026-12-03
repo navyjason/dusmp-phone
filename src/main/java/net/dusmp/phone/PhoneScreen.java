@@ -717,7 +717,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                 String id=str(recent,"id");
                 if(!id.equals(latest)){
                     if(hadHistory && !hud() && !threadMuted && !Handset.silent && minecraft.player!=null && !str(recent,"author").equals(minecraft.player.getUUID().toString())
-                            && PhoneRow.mentions(str(recent,"text"),minecraft.player.getGameProfile().getName()))
+                            && PhoneRow.mentionsReader(str(recent,"text")))
                         PhoneSounds.notifyMessage();
                     latest=id;
                 }
@@ -848,7 +848,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                     if(Handset.cards.isEmpty())status="Right-click a player with your phone to offer a card";
                     else {
                         var card=Handset.cards.getFirst();selectedText=card.name()+" · "+card.number();
-                        button("Save "+card.name(),8,60,w-16,()->call("contact",params("number",card.number(),"nickname",card.name()),
+                        button("Save "+card.name(),8,60,w-16,()->call("contact",params("number",card.number()),
                                 r->{Handset.cards.remove(card);go("Contacts");}));
                         button("Decline",8,81,w-16,()->{Handset.cards.remove(card);go("Cards");});
                     }
@@ -1301,7 +1301,9 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
     private void submitForm() {
         String text=value();var q=params("thread",thread,"title",text,"asset",asset,"caption",text);
         if(formAction.equals("edit_contact")){
-            call("contact",params("number",contactNumber,"nickname",text),r->go("Contacts"));
+            var contact=params("number",contactNumber,"nickname",text);
+            contact.addProperty("customNickname",true);
+            call("contact",contact,r->go("Contacts"));
             return;
         }
         if(formAction.equals("edit_message")){
@@ -1323,7 +1325,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             call("dm",params("number",text),r->{go("Calls");Voice.call(this,str(r,"thread"));});return;
         }
         if(Set.of("contact","add","remove").contains(formAction)) {
-            String[] parts=text.split("\\s+",2);q.addProperty("number",parts[0]);if(parts.length>1)q.addProperty("nickname",parts[1]);
+            String[] parts=text.split("\\s+",2);q.addProperty("number",parts[0]);if(parts.length>1){q.addProperty("nickname",parts[1]);q.addProperty("customNickname",true);}
         }
         call(formAction,q,r->{if(r.has("thread")){selectThread(str(r,"thread"),r.has("title")?str(r,"title"):text);go("Conversation");}
             else if(formAction.equals("crop")){

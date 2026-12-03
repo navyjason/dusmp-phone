@@ -70,7 +70,7 @@ class PhoneRow extends AbstractButton implements PhoneViewport.Clipped {
         asset=typed.equals("voice")?"":id.isEmpty() && (page.equals("Gallery")||page.equals("Stickers"))?PhoneScreen.str(row,"id"):id;
         bodyLines=message?wrap(row,width):java.util.List.of();
         var player=Handset.mc.player;
-        mention=message && player!=null && mentions(body,player.getGameProfile().getName());
+        mention=message && player!=null && mentionsReader(body);
         String alias=PhoneScreen.str(row,"displayName");
         hint=(message?title:label)+(alias.isEmpty() || alias.equals(sender)?"":"\n"+alias)+(quote.isEmpty()?"":"\n↪ "+quote);
         setTooltip(Tooltip.create(Component.literal(hint)));
@@ -83,6 +83,10 @@ class PhoneRow extends AbstractButton implements PhoneViewport.Clipped {
         String quoteText=!quoted.isEmpty()?quoted:!quoteAsset.isEmpty()?quoteAsset:PhoneScreen.str(row,"quotedAsset").isEmpty()?"Earlier message unavailable":"Attachment";
         if(PhoneScreen.str(row,"quotedType").equals("voice"))quoteText=ClipLength.label("Voice clip",ClipLength.from(row,"quotedDurationMs"))+(quoted.isBlank()?"":" · "+quoted);
         return reply.isEmpty()?"":(quoteBy.isEmpty()?"":quoteBy+"  ")+quoteText;
+    }
+    static boolean mentionsReader(String text) {
+        var player=Handset.mc.player;
+        return player!=null && (mentions(text,Handset.myName) || mentions(text,player.getGameProfile().getName()));
     }
     static boolean mentions(String text,String name) {
         return !name.isEmpty() && Pattern.compile("(?i)(?<![a-z0-9_])@?"+Pattern.quote(name)+"(?![a-z0-9_])").matcher(text).find();
