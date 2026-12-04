@@ -42,7 +42,7 @@ public final class PhoneHeads {
         }
     }
 
-    private static ResourceLocation selectedSkin(UUID id) {
+    static ResourceLocation selectedSkin(UUID id) {
         if (wardrobeSkin == null) return null;
         try {
             String texture = (String) wardrobeSkin.invokeExact(id);

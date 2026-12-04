@@ -22,6 +22,7 @@ public final class PlayerPreview extends AbstractWidget {
     private static final WeakHashMap<ClientPacketListener, Float> rotations = new WeakHashMap<>();
     private static PlayerPreview rendering;
     private static final float INITIAL_YAW = -13f;
+    private HomePlayerSprite sprite;
     private LivingEntity subject;
     private final Quaternionf portrait = new Quaternionf();
     private final Quaternionf camera = new Quaternionf();
@@ -33,6 +34,16 @@ public final class PlayerPreview extends AbstractWidget {
 
     public PlayerPreview(int x, int y, int width, int height) {
         super(x, y, width, height, Component.literal("Player model"));
+    }
+
+    static PlayerPreview forHome(int x,int y,int width,int height) {
+        var preview=new PlayerPreview(x,y,width,height);
+        preview.sprite=new HomePlayerSprite();
+        return preview;
+    }
+
+    void releaseSprite() {
+        if(sprite!=null)sprite.close();
     }
 
     private float rotation() {
@@ -110,13 +121,23 @@ public final class PlayerPreview extends AbstractWidget {
         if (player == null || getWidth() < 5 || getHeight() < 5) return;
         if (isFocused() && Minecraft.getInstance().getLastInputType().isKeyboard())
             g.renderOutline(getX(), getY(), getWidth(), getHeight(), DuOsTheme.MINT);
-        float scale = Math.min((getHeight() - 3) / 2.26f,
-                (getWidth() - 3) / PlayerPose.selected().widthInBlocks()) / player.getScale();
-        float yaw = rotation();
+        if (sprite != null) {
+            sprite.draw(g,this,player,rotation());
+            return;
+        }
+        g.enableScissor(getX(),getY(),getRight(),getBottom());
+        try {
+            drawModel(g,player,getX(),getY(),getWidth(),getHeight(),rotation());
+        } finally {
+            g.disableScissor();
+        }
+    }
+
+    void drawModel(GuiGraphics g, LivingEntity player, int x, int y, int width, int height, float yaw) {
+        float scale = Math.min((height - 3) / 2.26f, (width - 3) / PlayerPose.selected().widthInBlocks()) / player.getScale();
         float body = player.yBodyRot, head = player.yHeadRot, oldHead = player.yHeadRotO;
         float direction = player.getYRot(), pitch = player.getXRot();
         var previous = rendering;
-        g.enableScissor(getX(), getY(), getRight(), getBottom());
         try {
             subject = player;
             rendering = this;
@@ -127,7 +148,7 @@ public final class PlayerPreview extends AbstractWidget {
             camera.rotationX(.035f);
             portrait.rotationZ((float) Math.PI).mul(camera);
             center.set(0, player.getBbHeight() / 2f + .10f * player.getScale(), 0);
-            InventoryScreen.renderEntityInInventory(g, getX() + getWidth() / 2f, getY() + getHeight() / 2f,
+            InventoryScreen.renderEntityInInventory(g, x + width / 2f, y + height / 2f,
                     scale, center, portrait, camera, player);
         } finally {
             rendering = previous;
@@ -138,7 +159,6 @@ public final class PlayerPreview extends AbstractWidget {
             player.yHeadRotO = oldHead;
             player.setYRot(direction);
             player.setXRot(pitch);
-            g.disableScissor();
         }
     }
 }

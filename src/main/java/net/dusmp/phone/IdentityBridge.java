@@ -15,11 +15,12 @@ import net.minecraft.server.level.ServerPlayer;
 
 /** Own documents stay private. Sharing requests obtain the same filtered projection contacts see. */
 final class IdentityBridge {
+    private static final int SHOWN_CARD_LIMIT=65535;
     private static final Map<ServerPlayer,Long> lastShow=Backend.perEntity();
     record ShownCard(String json) implements CustomPacketPayload {
         static final Type<ShownCard> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(PhoneMod.ID,"shown_id"));
         static final StreamCodec<RegistryFriendlyByteBuf,ShownCard> CODEC=StreamCodec.of(
-                (buf,item)->buf.writeUtf(item.json,40000),buf->new ShownCard(buf.readUtf(40000)));
+                (buf,item)->buf.writeUtf(item.json,SHOWN_CARD_LIMIT),buf->new ShownCard(buf.readUtf(SHOWN_CARD_LIMIT)));
         public Type<ShownCard> type(){return TYPE;}
     }
     static void register(RegisterPayloadHandlersEvent event){
@@ -58,7 +59,9 @@ final class IdentityBridge {
                     if(server.getPlayerList().getPlayer(actor)!=owner)return;
                     if(server.getPlayerList().getPlayer(recipient.getUUID())!=recipient || !canShow(owner,recipient)){reply(owner,request,"id_aim");return;}
                     if(!snapshot.has("complete") || !snapshot.get("complete").getAsBoolean()){reply(owner,request,"id_public_unavailable");return;}
-                    PacketDistributor.sendToPlayer(recipient,new ShownCard(snapshot.toString()));reply(owner,request,null);
+                    String payload=snapshot.toString();
+                    if(payload.length()>SHOWN_CARD_LIMIT){reply(owner,request,"id_public_unavailable");return;}
+                    PacketDistributor.sendToPlayer(recipient,new ShownCard(payload));reply(owner,request,null);
                 });
             });
         }catch(RejectedExecutionException full){reply(owner,request,"id_wait");}

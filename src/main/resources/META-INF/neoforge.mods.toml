@@ -12,7 +12,7 @@ modId="dusmp_phone"
 version="${phoneVersion}"
 displayName="DuOS"
 authors="DuSMP"
-description="The DuSMP phone for Islands and Adventure. Chat, calls, photos, hats, Paybro payments, nearby shops and your DuCard digital identity."
+description="The DuSMP phone for Islands and Adventure. Chat, calls, photos, hats, Paybro payments and your DuCard digital identity."
 [[dependencies.dusmp_phone]]
 modId="neoforge"
 type="required"

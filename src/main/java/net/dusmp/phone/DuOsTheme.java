@@ -155,7 +155,7 @@ final class DuOsTheme {
             case "like" -> 20; case "unlike" -> 7;
             case "remove","discard","delete","decline" -> 8;
             case "edit","rename","write" -> 9;
-            case "cards" -> 16; case "sound" -> 17; case "silent" -> 18;
+            case "cards" -> 16; case "mentions","sound" -> 17; case "silent" -> 18;
             case "ringtone","ringtones","volume","preview" -> 10;
             case "microphone","voice","record","activation" -> 11;
             case "share","open","forward","post","publish" -> 12;
@@ -245,7 +245,7 @@ final class DuOsTheme {
             case "DuSocial","Calls","Messages","Conversation","Members","Message" -> AppTile.App.MESSAGES;
             case "Contacts","Contact","Cards","Add member" -> AppTile.App.CONTACTS;
             case "Gallery","Stickers","Photo" -> AppTile.App.GALLERY;
-            case "Quack","Story","Comments","Delete comment" -> AppTile.App.STORIES;
+            case "Quack","Mentions","Story","Comments","Delete comment" -> AppTile.App.STORIES;
             case "Voice","Settings","Ringtones" -> AppTile.App.VOICE;
             case "Hats" -> AppTile.App.HATS;
             default -> switch(origin){

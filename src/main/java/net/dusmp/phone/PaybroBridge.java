@@ -3,11 +3,10 @@ package net.dusmp.phone;
 import com.google.gson.*;
 import java.lang.reflect.Method;
 import java.util.*;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
-/** Banking and shop requests run on the server tick thread with the actual player as actor. */
+/** Banking requests run on the server tick thread with the actual player as actor. */
 final class PaybroBridge {
     record Directory(String revision, JsonObject names) {
         String name(UUID id) { return str(names,id.toString()); }
@@ -29,7 +28,7 @@ final class PaybroBridge {
                 query.addProperty("recipientNumber",str(request,"recipientNumber"));
                 if (request.has("recipientId")) query.addProperty("recipientId",str(request,"recipientId"));
             }
-            case "paybro_profile", "paybro_history", "paybro_shops", "paybro_shop_buy" -> query.addProperty("operation","directory");
+            case "paybro_profile", "paybro_history" -> query.addProperty("operation","directory");
             default -> { return new Request(failure("dusmp_phone.error.action_unavailable"), directory); }
         }
         if (bank() == null) return new Request(failure("dusmp_phone.error.bank_unavailable"), directory);
@@ -52,9 +51,8 @@ final class PaybroBridge {
                 case "paybro_profile" -> profile(player,remote,names);
                 case "paybro_resolve" -> remote.getAsJsonObject("recipient");
                 case "paybro_transfer" -> transfer(player,request,remote,names);
-                case "paybro_history" -> history(player,Math.clamp(request.has("offset")?request.get("offset").getAsInt():0,0,1_000_000),3,names);
-                case "paybro_shops" -> shops(player,names);
-                case "paybro_shop_buy" -> buy(player,request,remote,names);
+                case "paybro_history" -> history(player,Math.clamp(request.has("offset")?request.get("offset").getAsInt():0,0,Integer.MAX_VALUE-25),
+                    Math.clamp(request.has("limit")?request.get("limit").getAsInt():3,1,24),names);
                 default -> failure("dusmp_phone.error.action_unavailable");
             };
         } catch (java.lang.reflect.InvocationTargetException unavailable) {
@@ -70,7 +68,6 @@ final class PaybroBridge {
         var result=new JsonObject();result.addProperty("id",player.getStringUUID());
         result.addProperty("name",str(remote,"name"));result.addProperty("number",str(remote,"number"));
         result.addProperty("balanceCents",balance(player));
-        result.addProperty("commerceAvailable",find("com.arthou.ducommerce.api.CommercePaybroApi")!=null);
         result.add("transactions",history(player,0,3,names).getAsJsonArray("transactions"));
         addDuCardProfile(result,player.getUUID());return result;
     }
@@ -88,9 +85,9 @@ final class PaybroBridge {
     }
     private static JsonObject history(ServerPlayer player,int offset,int limit,Directory names)throws ReflectiveOperationException{
         Method method=bank().getMethod("history",MinecraftServer.class,UUID.class,int.class,int.class);
-        var rows=(List<?>)method.invoke(null,player.server,player.getUUID(),offset,limit);
+        var rows=(List<?>)method.invoke(null,player.server,player.getUUID(),offset,limit+1);
         var items=new JsonArray();
-        for(Object row:rows){
+        for(Object row:rows.subList(0,Math.min(rows.size(),limit))){
             var type=row.getClass();var item=new JsonObject();
             UUID sender=(UUID)type.getMethod("sender").invoke(row),recipient=(UUID)type.getMethod("recipient").invoke(row);
             boolean outgoing=sender.equals(player.getUUID());UUID other=outgoing?recipient:sender;
@@ -105,32 +102,8 @@ final class PaybroBridge {
             item.addProperty("counterparty",name.isEmpty()?"Paybro":name);items.add(item);
         }
         var result=new JsonObject();result.add("transactions",items);result.addProperty("offset",offset);
-        result.addProperty("hasMore",!((List<?>)method.invoke(null,player.server,player.getUUID(),offset+limit,1)).isEmpty());
+        result.addProperty("hasMore",rows.size()>limit);
         return result;
-    }
-    private static JsonObject shops(ServerPlayer player,Directory names)throws ReflectiveOperationException{
-        var api=find("com.arthou.ducommerce.api.CommercePaybroApi");
-        if(api==null){var result=new JsonObject();result.add("shops",new JsonArray());result.addProperty("available",false);return result;}
-        var result=(JsonObject)api.getMethod("shops",ServerPlayer.class).invoke(null,player);result.addProperty("available",true);
-        for (var element : result.getAsJsonArray("shops")) {
-            var shop = element.getAsJsonObject();
-            String label = str(names.names(),str(shop,"ownerId"));
-            if (!label.isEmpty()) shop.addProperty("ownerName",label);
-        }
-        return result;
-    }
-    private static JsonObject buy(ServerPlayer player,JsonObject request,JsonObject remote,Directory names)throws ReflectiveOperationException{
-        var api=find("com.arthou.ducommerce.api.CommercePaybroApi");
-        if(api==null)return failure("dusmp_phone.error.no_shops");
-        if(!player.level().dimension().location().toString().equals(str(request,"dimension")))return failure("dusmp_phone.error.shop_distance");
-        var pos=new BlockPos(request.get("x").getAsInt(),request.get("y").getAsInt(),request.get("z").getAsInt());
-        int count=request.get("count").getAsInt();if(count<1 || count>64)return failure("dusmp_phone.error.quantity");
-        var result=(JsonObject)api.getMethod("buy",ServerPlayer.class,BlockPos.class,int.class,UUID.class,long.class)
-            .invoke(null,player,pos,count,UUID.fromString(str(request,"paymentId")),request.get("priceCents").getAsLong());
-        if(!result.has("error") && result.has("success") && result.get("success").getAsBoolean()){
-            var updated=profile(player,remote,names);updated.addProperty("success",true);return updated;
-        }
-        return result.has("error")?failure(errorMessage(str(result,"error"))):result;
     }
     private static void addDuCardProfile(JsonObject result,UUID player){
         try{

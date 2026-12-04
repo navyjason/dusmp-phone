@@ -32,6 +32,8 @@ public final class Handset {
     private static final Set<UUID> visible=new HashSet<>();
     private static net.minecraft.client.player.LocalPlayer owner;
     private static int previous, unread;
+    static int quackUnread;
+    private static long quackSeq=-1;
     private static long deadline;
     private static long globalSeq=-1,teamSeq=-1;
     private static long privateSeq=-1;
@@ -74,7 +76,7 @@ public final class Handset {
         }
     }
     private static void equip(boolean held){equipped=held;syncEquip();}
-    static boolean hasNotification(){return unread>0 || !cards.isEmpty();}
+    static boolean hasNotification(){return unread>0 || quackUnread>0 || !cards.isEmpty();}
     public static void lookupDisplayName(UUID player,Consumer<String> found){
         if(!supportsPhone())return;
         var players=new JsonArray();players.add(player.toString());
@@ -125,7 +127,7 @@ public final class Handset {
         bus.addListener((ClientPlayerNetworkEvent.LoggingIn e)->silent=PhonePreferences.SILENT.get());
         bus.addListener((ClientPlayerNetworkEvent.LoggingOut e)->{
             privateReads.clear();
-            equipped=false;owner=null;visible.clear(); pending.clear(); waiting.clear(); cards.clear(); unread=0; myNumber="";myName="";lastServiceReply=0;globalSeq=teamSeq=privateSeq=-1;team="";teamName="";lastHudTab="global"; HomePhoto.clearSession(); PhoneScreen.clearSession(); Calls.reset();
+            equipped=false;owner=null;visible.clear(); pending.clear(); waiting.clear(); cards.clear(); unread=0;quackUnread=0;quackSeq=-1; myNumber="";myName="";lastServiceReply=0;globalSeq=teamSeq=privateSeq=-1;team="";teamName="";lastHudTab="global"; HomePhoto.clearSession(); PhoneScreen.clearSession(); Calls.reset();
         });
         bus.addListener((InputEvent.MouseScrollingEvent e)->{
             if (mc.screen!=null || mc.player==null || !supportsPhone() || e.getScrollDeltaY()==0) return;
@@ -185,7 +187,7 @@ public final class Handset {
             if(equipped)g.blitSprite(SELECTION,x-1,y-1,24,23);
             if(hasNotification())DuOsTheme.notification(g,x+2,y+2,18);
             else g.renderItem(PhoneMod.PHONE.toStack(),x+3,y+3);
-            if(unread>0)DuOsTheme.badge(g,x+23,y-4,unread);
+            DuOsTheme.badge(g,x+23,y-4,unread+quackUnread);
         });
         bus.addListener((RenderHandEvent e)->{
             if (!equipped || e.getHand()!=InteractionHand.MAIN_HAND || mc.player==null || !supportsPhone()) return;
@@ -244,7 +246,17 @@ public final class Handset {
             boolean sound=r.has("privateAlert")?r.get("privateAlert").getAsBoolean():globalSeq>=0 && count>unread;
             if(r.has("privateSeq"))privateSeq=Math.max(privateSeq,r.get("privateSeq").getAsLong());
             var current=PhoneScreen.visible(mc.screen);
-            if(count!=unread && current!=null)current.unreadChanged();
+            int oldQuack=quackUnread;
+            boolean quackAlert=quackUpdate(r,true);
+            if(current!=null){
+                if(count!=unread)current.unreadChanged();
+                if(oldQuack!=quackUnread || quackAlert)current.quackChanged(r);
+            }
+            if(quackAlert){
+                var tag=r.getAsJsonObject("quackLatest");
+                mc.gui.setOverlayMessage(Component.literal(PhoneScreen.str(tag,"name")+" tagged you on Quack"),false);
+                sound=true;
+            }
             unread=count;myNumber=PhoneScreen.str(r,"number");myName=PhoneScreen.str(r,"myName");
             globalSeq=r.get("globalSeq").getAsLong();teamSeq=r.get("teamSeq").getAsLong();team=PhoneScreen.str(r,"team");
             teamName=PhoneScreen.str(r,"teamName");
@@ -258,6 +270,17 @@ public final class Handset {
             }
             if(sound)PhoneSounds.notifyMessage();
         },complete);
+    }
+    /** A first poll restores unread badges quietly. Later polls announce each new sequence once. */
+    static boolean quackUpdate(JsonObject result,boolean pulse){
+        if(!result.has("quackUnread"))return false;
+        quackUnread=Math.max(0,result.get("quackUnread").getAsInt());
+        if(!pulse)return false;
+        var latest=result.get("quackLatest");
+        long seq=latest!=null && latest.isJsonObject()?latest.getAsJsonObject().get("seq").getAsLong():0;
+        boolean fresh=quackSeq>=0 && seq>quackSeq;
+        quackSeq=Math.max(quackSeq,seq);
+        return fresh;
     }
     static boolean idle() { return pending.isEmpty(); }
     static void request(String action,JsonObject params,Consumer<JsonObject> callback) {

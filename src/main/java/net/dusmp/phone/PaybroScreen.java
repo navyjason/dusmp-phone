@@ -2,7 +2,7 @@ package net.dusmp.phone;
 
 import static net.dusmp.phone.DuOsTheme.*;
 import static net.dusmp.phone.PhoneI18n.tr;
-import static net.dusmp.phone.PhoneI18n.itemName;
+
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
@@ -10,7 +10,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.core.registries.BuiltInRegistries;
+import java.util.ArrayList;
+import java.util.HashSet;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -24,12 +25,19 @@ import net.minecraft.network.chat.Component;
 /** A wallet inside the handset glass. All layout coordinates use its content area. */
 final class PaybroScreen extends Screen implements PhoneWindow.Surface {
     private static final ResourceLocation COIN=ResourceLocation.fromNamespaceAndPath("ducurrency","textures/gui/coin.png");
-    private enum Page { OPENING, HOME, TRANSFER, REVIEW, STATEMENT, PROFILE, RECEIPT, SHOPS, SHOP_REVIEW }
+    private enum Page { OPENING, HOME, TRANSFER, REVIEW, STATEMENT, PROFILE, RECEIPT }
     private static final int CARD_GOLD=0xffffd15a,CARD_INK=0xff352915;
-    private static final ItemStack SHOP_ICON=Items.CHEST.getDefaultInstance(),STATEMENT_ICON=Items.PAPER.getDefaultInstance();
-    private enum Glyph { WALLET, STATEMENT, PROFILE, SEND, SHOP, EDIT, CONFIRM, COPY, PREVIOUS, NEXT, PLUS, MINUS, RETRY }
-    private final PhoneScroll shopScroll=new PhoneScroll();
-    private PhoneViewport<ShopRow> shopList;
+    private static final ItemStack STATEMENT_ICON=Items.PAPER.getDefaultInstance();
+    private enum Glyph { HOME, STATEMENT, PROFILE, SEND, EDIT, CONFIRM, COPY, NEXT, RETRY }
+    private static final int PAGE_SIZE=16;
+    private final PhoneScroll activityScroll=new PhoneScroll();
+    private final ArrayList<JsonObject> activityRows=new ArrayList<>();
+    private final HashSet<String> activityIds=new HashSet<>();
+    private PhoneViewport<TransactionRow> activityList;
+    private boolean historyHasMore,historyPending;
+    private String historyError="";
+    private int historyGeneration,historyOffset;
+    private Page receiptBack=Page.HOME;
     private final Screen parent;
     private Page page=Page.OPENING;
     private int x,y,w,h;
@@ -37,10 +45,8 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
     private EditBox recipient,amount;
     private String recipientValue="",amountValue="",status="";
     private JsonObject account=new JsonObject();
-    private JsonArray transactions=new JsonArray(),recentTransactions=new JsonArray(),shops=new JsonArray();
-    private JsonObject recipientProfile=new JsonObject(),receipt=new JsonObject(),selectedShop=new JsonObject();
-    private int historyOffset,quantity=1;
-    private boolean historyHasMore;
+    private JsonArray recentTransactions=new JsonArray();
+    private JsonObject recipientProfile=new JsonObject(),receipt=new JsonObject();
     private UUID paymentId=UUID.randomUUID();
     private boolean loading;
     private int inFlight;
@@ -54,7 +60,7 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         // Scale against the glass, including when the player chooses a larger GUI scale.
         unit=Math.min(1f,Math.min((w-10)/105f,(h-22)/157f));
         uiWidth=(w-10)/unit;uiHeight=(h-22)/unit;
-        recipient=null;amount=null;shopList=null;
+        recipient=null;amount=null;activityList=null;
         var back=new DuOsButton(x+8,y+8,19,17,tr("gui.back"),DuOsButton.Style.BACK,this::onClose);
         back.setMessage(Component.translatable("gui.back"));
         back.setTooltip(Tooltip.create(back.getMessage()));
@@ -64,15 +70,12 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
                 if(!loading && !status.isEmpty())
                     action(6,95,uiWidth-12,21,tr("dusmp_phone.retry"),Glyph.RETRY,true,this::requestProfile);
             }
-            case HOME->homeControls();
+            case HOME->{}
             case TRANSFER->transferControls();
             case REVIEW->reviewControls();
             case STATEMENT->statementControls();
-            case SHOPS->shopsControls();
-            case SHOP_REVIEW->shopReviewControls();
             case RECEIPT->{
-                action(6,navTop()-25,uiWidth-12,21,tr("dusmp_phone.statement_open"),Glyph.STATEMENT,true,this::openStatement);
-                action(6,navTop()-43,uiWidth-12,14,tr("dusmp_phone.receipt_copy"),Glyph.COPY,false,()->{minecraft.keyboardHandler.setClipboard(receiptText());status=tr("dusmp_phone.copied");});
+                action(6,navTop()-25,uiWidth-12,21,tr("dusmp_phone.receipt_copy"),Glyph.COPY,false,()->{minecraft.keyboardHandler.setClipboard(receiptText());status=tr("dusmp_phone.copied");});
             }
             case PROFILE->{
                 action(6,navTop()-26,uiWidth-12,20,tr("dusmp_phone.account_copy"),Glyph.COPY,false,()->{minecraft.keyboardHandler.setClipboard(PhoneScreen.str(account,"number"));status=tr("dusmp_phone.account_copied");});
@@ -81,13 +84,7 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         if(page!=Page.OPENING)navigation();
     }
     private float cardHeight(){return Math.clamp(44+(uiHeight-157)/3,44,68);}
-    private float sendTop(){return 39+cardHeight()+6;}
-    private float navTop(){return uiHeight-23;}
-    private void homeControls(){
-        float half=(uiWidth-16)/2;
-        action(6,sendTop(),half,21,tr("dusmp_phone.transfer"),Glyph.SEND,true,()->show(Page.TRANSFER));
-        action(10+half,sendTop(),half,21,tr("dusmp_phone.shops"),Glyph.SHOP,false,()->openShops(true));
-    }
+    private float navTop(){return uiHeight-25;}
     private void transferControls(){
         recipient=field(6,53,uiWidth-12,19,tr("dusmp_phone.recipient"),tr("dusmp_phone.recipient_hint"),128,recipientValue);
         recipient.setResponder(value->recipientValue=value);
@@ -113,17 +110,22 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         action(6,navTop()-43,uiWidth-12,14,tr("dusmp_phone.edit"),Glyph.EDIT,false,()->show(Page.TRANSFER));
     }
     private void navigation(){
-        Page[] pages={Page.HOME,Page.STATEMENT,Page.PROFILE};
-        String[] names={tr("dusmp_phone.home"),tr("dusmp_phone.statement"),tr("dusmp_phone.profile_id")};
-        Glyph[] icons={Glyph.WALLET,Glyph.STATEMENT,Glyph.PROFILE};
-        float cell=uiWidth/3;
-        for(int i=0;i<pages.length;i++){
-            Page target=pages[i];
-            Runnable go=target==Page.STATEMENT?this::openStatement:()->{show(target);requestProfile();};
-            var button=new WalletButton(px(i*cell),py(navTop()),px((i+1)*cell)-px(i*cell),size(23),names[i],icons[i],false,true,go);
-            button.selected=page==target;
-            addRenderableWidget(button);
-        }
+        int profileSide=17;
+        var profile=new WalletButton(x+w-8-profileSide,y+8,profileSide,17,tr("dusmp_phone.profile"),Glyph.PROFILE,false,true,()->show(Page.PROFILE));
+        profile.selected=page==Page.PROFILE;
+        addRenderableWidget(profile);
+        float margin=3,gap=2,homeSide=16,wide=(uiWidth-2*margin-2*gap-homeSide)/2;
+        footerButton(margin,wide,Glyph.SEND,"dusmp_phone.transfer",page==Page.TRANSFER||page==Page.REVIEW,()->show(Page.TRANSFER));
+        float center=margin+wide+gap;
+        var home=new WalletButton(px(center),py(navTop()+4),size(homeSide),size(homeSide),tr("dusmp_phone.home"),Glyph.HOME,false,true,()->{show(Page.HOME);requestProfile();});
+        home.selected=page==Page.HOME;
+        addRenderableWidget(home);
+        footerButton(center+homeSide+gap,wide,Glyph.STATEMENT,"dusmp_phone.statement",page==Page.STATEMENT,this::openStatement);
+    }
+    private void footerButton(float left,float width,Glyph glyph,String key,boolean selected,Runnable run){
+        var button=new WalletButton(px(left),py(navTop()+1),size(width),size(23),tr(key),glyph,true,false,run);
+        button.selected=selected;button.stacked=true;
+        addRenderableWidget(button);
     }
     private void action(float left,float top,float width,float height,String label,Glyph icon,boolean primary,Runnable run){
         addRenderableWidget(new WalletButton(px(left),py(top),size(width),size(height),label,icon,primary,width<=24,run));
@@ -140,7 +142,7 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
             status="";rebuildWidgets();
         });
     }
-    private void applyProfile(JsonObject result){account=result;if(result.has("transactions")){transactions=result.getAsJsonArray("transactions");recentTransactions=transactions;}}
+    private void applyProfile(JsonObject result){account=result;if(result.has("transactions"))recentTransactions=result.getAsJsonArray("transactions");}
     private void submitTransfer(){
         var q=new JsonObject();
         q.addProperty("recipientNumber",PhoneScreen.str(recipientProfile,"number"));
@@ -154,7 +156,7 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         });
     }
     private void request(String action,JsonObject q,java.util.function.Consumer<JsonObject> done){
-        if(loading && (action.equals("paybro_transfer") || action.equals("paybro_shop_buy")))return;
+        if(loading && action.equals("paybro_transfer"))return;
         inFlight++;loading=true;status=tr("dusmp_phone.loading");
         if(page==Page.OPENING)rebuildWidgets();
         Handset.request(action,q,result->{
@@ -180,53 +182,55 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
     }
     private void show(Page next){page=next;status="";rebuildWidgets();}
     private void showReceipt(String id){
-        receipt=new JsonObject();for(var row:transactions)if(PhoneScreen.str(row.getAsJsonObject(),"id").equals(id)){receipt=row.getAsJsonObject();break;}
+        receiptBack=Page.HOME;receipt=new JsonObject();for(var row:recentTransactions)if(PhoneScreen.str(row.getAsJsonObject(),"id").equals(id)){receipt=row.getAsJsonObject();break;}
         show(Page.RECEIPT);
     }
-    private void openStatement(){historyOffset=0;show(Page.STATEMENT);loadHistory();}
+    private void openStatement(){
+        if(page==Page.STATEMENT)return;
+        historyGeneration++;
+        historyOffset=0;historyHasMore=true;historyPending=false;historyError="";
+        activityRows.clear();activityIds.clear();activityScroll.reset();
+        show(Page.STATEMENT);loadHistory();
+    }
     private void loadHistory(){
-        var q=new JsonObject();q.addProperty("offset",historyOffset);
-        request("paybro_history",q,r->{transactions=r.getAsJsonArray("transactions");historyHasMore=r.get("hasMore").getAsBoolean();status="";rebuildWidgets();});
-    }
-    private void statementControls(){
-        for(int i=0;i<Math.min(3,transactions.size());i++){
-            var row=transactions.get(i).getAsJsonObject();
-            addRenderableWidget(new TransactionRow(px(6),py(43+i*23),size(uiWidth-12),size(21),row));
-        }
-        action(6,navTop()-20,18,15,tr("dusmp_phone.previous"),Glyph.PREVIOUS,false,()->{if(historyOffset>=3){historyOffset-=3;loadHistory();}});
-        action(uiWidth-24,navTop()-20,18,15,tr("dusmp_phone.next"),Glyph.NEXT,false,()->{if(historyHasMore){historyOffset+=3;loadHistory();}});
-    }
-    private void openShops(boolean fromHome){
-        if(fromHome){
-            shopScroll.reset();
-            shops=new JsonArray();
-        }
-        show(Page.SHOPS);
-        request("paybro_shops",new JsonObject(),result->{
-            shops=result.getAsJsonArray("shops");status="";rebuildWidgets();
+        if(historyPending || !historyHasMore)return;
+        historyPending=true;historyError="";
+        int generation=historyGeneration;
+        var q=new JsonObject();q.addProperty("offset",historyOffset);q.addProperty("limit",PAGE_SIZE);
+        Handset.request("paybro_history",q,result->{
+            if(historyGeneration!=generation)return;
+            historyPending=false;
+            if(result.has("error"))historyError=message(PhoneScreen.str(result,"error"));
+            else appendHistory(result);
+            if(minecraft.screen==this && page==Page.STATEMENT)rebuildWidgets();
         });
     }
-    private void shopsControls(){
-        int top=py(42),high=py(navTop()-3)-top;
-        int pitch=size(30),rowHeight=size(27);
-        int available=size(uiWidth-12);
-        int rowWidth=shops.size()*pitch>high?available-size(4):available;
-        PhoneViewport.Cell[] cells=new PhoneViewport.Cell[shops.size()];
+    private void appendHistory(JsonObject result){
+        var rows=result.getAsJsonArray("transactions");
+        for(var item:rows){
+            var row=item.getAsJsonObject();
+            if(activityIds.add(PhoneScreen.str(row,"id")))activityRows.add(row);
+        }
+        historyOffset+=rows.size();
+        historyHasMore=!rows.isEmpty() && result.get("hasMore").getAsBoolean();
+    }
+    @Override public void tick(){
+        super.tick();
+        if(activityList==null || !historyHasMore || historyPending || !historyError.isEmpty())return;
+        var anchor=activityList.anchor();
+        if(anchor==null || anchor.index()+activityList.height()/size(23)+3>=activityRows.size())loadHistory();
+    }
+    private void statementControls(){
+        int top=py(46),bottom=py(navTop()-(historyError.isEmpty()?3:21));
+        int high=Math.max(1,bottom-top),pitch=size(23),rowHeight=size(21),available=size(uiWidth-12);
+        int rowWidth=activityRows.size()*pitch>high?available-size(4):available;
+        var cells=new PhoneViewport.Cell[activityRows.size()];
         for(int i=0;i<cells.length;i++)cells[i]=new PhoneViewport.Cell(0,i*pitch,rowHeight);
-        shopList=new PhoneViewport<>(shopScroll,px(6),top,available,high,false,cells,
-                i->new ShopRow(rowWidth,rowHeight,shops.get(i).getAsJsonObject()),this::addWidget,this::removeWidget);
-        shopList.position(System.nanoTime());
-        addRenderableOnly(shopList);
-    }
-    private void shopReviewControls(){
-        action(6,navTop()-45,24,16,tr("dusmp_phone.decrease"),Glyph.MINUS,false,()->quantity=Math.max(1,quantity-1));
-        action(uiWidth-30,navTop()-45,24,16,tr("dusmp_phone.increase"),Glyph.PLUS,false,()->quantity=Math.max(1,Math.min(Math.min(64,selectedShop.get("stock").getAsInt()),quantity+1)));
-        action(6,navTop()-25,uiWidth-12,21,tr("dusmp_phone.pay"),Glyph.CONFIRM,true,this::buyShop);
-    }
-    private void buyShop(){
-        var q=new JsonObject();for(String key:new String[]{"x","y","z","dimension","priceCents"})q.add(key,selectedShop.get(key));
-        q.addProperty("count",quantity);q.addProperty("paymentId",paymentId.toString());
-        request("paybro_shop_buy",q,r->{if(r.has("success") && r.get("success").getAsBoolean()){applyProfile(r);showReceipt(paymentId.toString());}});
+        activityList=new PhoneViewport<>(activityScroll,px(6),top,available,high,false,cells,
+                i->new TransactionRow(rowWidth,rowHeight,activityRows.get(i)),this::addWidget,this::removeWidget);
+        activityList.position(System.nanoTime());
+        addRenderableOnly(activityList);
+        if(!historyError.isEmpty())action(6,navTop()-19,uiWidth-12,17,tr("dusmp_phone.retry"),Glyph.RETRY,false,this::loadHistory);
     }
     private long cents(){return account.get("balanceCents").getAsLong();}
     private String money(long value){return PhoneI18n.money(value);}
@@ -258,7 +262,7 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         // The clip is a final safeguard; controls are also laid out strictly inside the glass.
         g.enableScissor(x+5,y+5,x+w-5,y+h-17);
         try{
-            DuOsTheme.title(g,x,y,w,AppTile.App.PAYBRO.title(),AppTile.App.PAYBRO,0);
+            DuOsTheme.title(g,x,y,w,AppTile.App.PAYBRO.title(),AppTile.App.PAYBRO,page==Page.OPENING?0:20);
             if(page==Page.OPENING){
                 paragraph(g,status,6,62,uiWidth-12,28,.8f,loading?MUTED:AMBER);
             }
@@ -269,8 +273,6 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
                     case REVIEW->renderReview(g);
                     case STATEMENT->renderStatement(g);
                     case PROFILE->renderProfile(g);
-                    case SHOPS->renderShops(g);
-                    case SHOP_REVIEW->renderShopReview(g);
                     case RECEIPT->renderReceipt(g);
                     default->{}
                 }
@@ -278,7 +280,7 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
                 g.fill(px(0),py(navTop()),px(uiWidth),py(navTop())+1,LINE);
             }
             super.render(g,mx,my,dt);
-            if(shopList!=null)drawShopScrollBar(g);
+            if(activityList!=null)drawActivityScrollBar(g);
         }finally{g.disableScissor();}
     }
     private void renderHome(GuiGraphics g){
@@ -295,7 +297,7 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         float scale=Math.min(Math.min(unit*2.35f,cardPixels/(float)font.width(balance)),size(card*.46f)/(float)font.lineHeight);
         float midX=(px(6)+px(uiWidth-6))/2f,midY=(py(top)+py(top+card))/2f;
         textAt(g,balance,midX-font.width(balance)*scale/2,midY-font.lineHeight*scale/2,cardPixels,scale,CARD_INK);
-        float activity=sendTop()+28;
+        float activity=top+card+10;
         text(g,tr("dusmp_phone.activity"),6,activity,uiWidth-12,.75f,PAPER);
         if(!status.isBlank())paragraph(g,status,6,activity+11,uiWidth-12,navTop()-activity-14,.66f,PAPER);
         else if(recentTransactions.isEmpty())text(g,tr("dusmp_phone.activity_empty"),6,activity+12,uiWidth-12,.64f,MUTED);
@@ -321,8 +323,8 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
     }
     private void renderStatement(GuiGraphics g){
         text(g,tr("dusmp_phone.statement"),6,27,uiWidth-12,1.05f,PAPER);
-        text(g,tr("dusmp_phone.balance",money(cents())),6,36,uiWidth-12,.62f,MUTED);
-        if(transactions.isEmpty())paragraph(g,status.isBlank()?tr("dusmp_phone.statement_empty"):status,6,57,uiWidth-12,25,.76f,MUTED);
+        text(g,historyError.isEmpty()?tr("dusmp_phone.balance",money(cents())):historyError,6,38,uiWidth-12,.62f,MUTED);
+        if(activityRows.isEmpty() && historyError.isEmpty())paragraph(g,tr(historyPending?"dusmp_phone.loading":"dusmp_phone.statement_empty"),6,57,uiWidth-12,25,.76f,MUTED);
     }
     private void renderProfile(GuiGraphics g){
         if(status.isBlank())text(g,tr("dusmp_phone.your_profile"),6,28,uiWidth-12,.9f,PAPER);
@@ -334,32 +336,18 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         String nationality=PhoneScreen.str(account,"nationality");
         if(!nationality.isBlank())text(g,nationality,12,93,uiWidth-24,.65f,MUTED);
     }
-    private void renderShops(GuiGraphics g){
-        text(g,tr("dusmp_phone.shops_nearby"),6,27,uiWidth-12,.95f,PAPER);
-        if(shops.isEmpty())paragraph(g,status.isBlank()?tr("dusmp_phone.shops_empty"):status,6,53,uiWidth-12,42,.76f,MUTED);
-    }
-    private void drawShopScrollBar(GuiGraphics g){
-        int visible=shopList.height(),pitch=size(30);
-        int content=(shops.size()-1)*pitch+size(27);
+    private void drawActivityScrollBar(GuiGraphics g){
+        int visible=activityList.height(),pitch=size(23);
+        int content=(activityRows.size()-1)*pitch+size(21);
         if(content<=visible)return;
-        var anchor=shopList.anchor();
+        var anchor=activityList.anchor();
         if(anchor==null)return;
         int offset=anchor.index()*pitch+anchor.pixelsFromStart();
-        int thumb=Math.max(size(8),visible*visible/content);
-        int left=px(uiWidth-8),top=py(42);
+        int thumb=Math.max(size(8),(int)((long)visible*visible/content));
+        int left=px(uiWidth-8),top=py(46);
         int thumbTop=top+Math.round((visible-thumb)*offset/(float)(content-visible));
         g.fill(left,top,left+size(2),top+visible,LINE);
         g.fill(left,thumbTop,left+size(2),thumbTop+thumb,MINT);
-    }
-    private void renderShopReview(GuiGraphics g){
-        if(status.isBlank())text(g,tr("dusmp_phone.purchase_review"),6,27,uiWidth-12,.95f,PAPER);
-        else paragraph(g,status,6,25,uiWidth-12,17,.66f,AMBER);
-        box(g,6,43,uiWidth-12,42,SURFACE);
-        text(g,itemName(selectedShop),12,49,uiWidth-24,.85f,PAPER);
-        text(g,PhoneScreen.str(selectedShop,"ownerName"),12,61,uiWidth-24,.65f,MUTED);
-        String total;try{total=money(Math.multiplyExact(selectedShop.get("priceCents").getAsLong(),quantity));}catch(ArithmeticException error){total=tr("dusmp_phone.amount_large");}
-        text(g,total,12,73,uiWidth-24,.95f,PAPER);
-        text(g,Integer.toString(quantity),uiWidth/2-8,navTop()-41,16,.85f,PAPER);
     }
     private static String when(JsonObject row){
         return row.has("timestamp")?DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT).withLocale(PhoneI18n.locale()).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(row.get("timestamp").getAsLong())):"";
@@ -376,11 +364,15 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         text(g,PhoneScreen.str(receipt,"counterparty"),12,63,uiWidth-24,.8f,PAPER);
         text(g,when(receipt),12,75,uiWidth-24,.65f,MUTED);
     }
-    private final class TransactionRow extends Button{
+    private final class TransactionRow extends Button implements PhoneViewport.Clipped {
+        private int clipTop,clipBottom;
         private final JsonObject row;
-        TransactionRow(int left,int top,int width,int height,JsonObject row){
-            super(left,top,width,height,Component.literal(tr("dusmp_phone.transaction_row",PhoneScreen.str(row,"id"))),button->{receipt=row;show(Page.RECEIPT);},DEFAULT_NARRATION);this.row=row;
+        TransactionRow(int width,int height,JsonObject row){
+            super(0,0,width,height,Component.literal(tr("dusmp_phone.transaction_row",PhoneScreen.str(row,"id"))),button->{receipt=row;receiptBack=Page.STATEMENT;show(Page.RECEIPT);},DEFAULT_NARRATION);this.row=row;
         }
+        @Override public void clipRows(int top,int bottom){clipTop=top;clipBottom=bottom;}
+        @Override public boolean isMouseOver(double mx,double my){return my>=clipTop && my<clipBottom && super.isMouseOver(mx,my);}
+        @Override protected boolean clicked(double mx,double my){return my>=clipTop && my<clipBottom && super.clicked(mx,my);}
         @Override public void renderWidget(GuiGraphics g,int mx,int my,float dt){
             DuOsTheme.cut(g,getX(),getY(),getWidth(),getHeight(),size(3),isHoveredOrFocused()?accentSurface(RAISED,24):SURFACE);
             int half=getWidth()/2;
@@ -411,33 +403,6 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
             }finally{g.pose().popPose();g.disableScissor();}
         }
     }
-    private final class ShopRow extends Button implements PhoneViewport.Clipped {
-        private final JsonObject shop;
-        private final ItemStack stack;
-        private int clipTop,clipBottom;
-        ShopRow(int width,int height,JsonObject shop){
-            super(0,0,width,height,Component.literal(tr("dusmp_phone.buy_item",itemName(shop))),button->{
-                selectedShop=shop;quantity=1;paymentId=UUID.randomUUID();show(Page.SHOP_REVIEW);
-            },DEFAULT_NARRATION);
-            this.shop=shop;
-            ResourceLocation item=ResourceLocation.tryParse(PhoneScreen.str(shop,"itemId"));
-            stack=item==null?ItemStack.EMPTY:BuiltInRegistries.ITEM.get(item).getDefaultInstance();
-            active=shop.get("stock").getAsInt()>0;
-        }
-        @Override public void clipRows(int top,int bottom){clipTop=top;clipBottom=bottom;}
-        @Override public boolean isMouseOver(double mx,double my){return my>=clipTop && my<clipBottom && super.isMouseOver(mx,my);}
-        @Override protected boolean clicked(double mx,double my){return my>=clipTop && my<clipBottom && super.clicked(mx,my);}
-        @Override protected void renderWidget(GuiGraphics g,int mx,int my,float dt){
-            int left=getX(),top=getY(),wide=getWidth(),high=getHeight();
-            cut(g,left,top,wide,high,size(2),isHoveredOrFocused()?MINT:LINE);
-            cut(g,left+1,top+1,wide-2,high-2,size(2),isHoveredOrFocused()?accentSurface(RAISED,30):SURFACE);
-            drawItem(g,stack,left+size(4),top+(high-size(17))/2,size(17));
-            int tx=left+size(25),room=wide-size(29);
-            textAt(g,itemName(shop),tx,top+size(3),room,.8f*unit,active?PAPER:MUTED);
-            textAt(g,PhoneScreen.str(shop,"ownerName"),tx,top+size(12),room,.62f*unit,MUTED);
-            textAt(g,money(shop.get("priceCents").getAsLong())+" · "+tr("dusmp_phone.units",shop.get("stock").getAsInt()),tx,top+size(19),room,.65f*unit,PAPER);
-        }
-    }
     private void drawItem(GuiGraphics g,ItemStack stack,int left,int top,int pixels){
         if(stack.isEmpty())return;
         g.pose().pushPose();g.pose().translate(left,top,0);g.pose().scale(pixels/16f,pixels/16f,1);
@@ -445,23 +410,21 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
     }
     private void drawGlyph(GuiGraphics g,Glyph glyph,int left,int top,int pixels){
         switch(glyph){
-            case WALLET -> DuOsTheme.icon(g,AppTile.App.PAYBRO,left,top,pixels);
+            case HOME -> {
+                g.pose().pushPose();g.pose().translate(left,top,0);g.pose().scale(pixels/10f,pixels/10f,1);
+                for(int i=0;i<4;i++)g.fill(4-i,1+i,6+i,2+i,PAPER);
+                g.fill(2,5,8,9,PAPER);g.fill(4,6,6,9,accentSurface(RAISED,48));g.pose().popPose();
+            }
             case PROFILE -> DuOsTheme.icon(g,AppTile.App.CONTACTS,left,top,pixels);
             case SEND -> actionIcon(g,13,left,top,pixels);
             case EDIT -> actionIcon(g,9,left,top,pixels);
             case CONFIRM -> actionIcon(g,5,left,top,pixels);
-            case SHOP -> drawItem(g,SHOP_ICON,left,top,pixels);
             case STATEMENT -> drawItem(g,STATEMENT_ICON,left,top,pixels);
             case COPY -> {
                 g.pose().pushPose();g.pose().translate(left,top,0);g.pose().scale(pixels/8f,pixels/8f,1);
                 ChatHudStyle.Icon.COPY.draw(g,0,0,PAPER);g.pose().popPose();
             }
-            case PLUS,MINUS -> {
-                int center=pixels/2;
-                g.fill(left+1,top+center,left+pixels-1,top+center+1,PAPER);
-                if(glyph==Glyph.PLUS)g.fill(left+center,top+1,left+center+1,top+pixels-1,PAPER);
-            }
-            case PREVIOUS,NEXT,RETRY -> {
+            case NEXT,RETRY -> {
                 int direction=glyph==Glyph.NEXT?1:-1,center=pixels/2;
                 for(int i=0;i<=center-1;i++){
                     int gx=left+center+direction*(center/2-i);
@@ -474,7 +437,7 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
     private final class WalletButton extends Button {
         private final Glyph icon;
         private final boolean primary,iconOnly;
-        private boolean selected;
+        private boolean selected,stacked;
         WalletButton(int left,int top,int width,int height,String label,Glyph icon,boolean primary,boolean iconOnly,Runnable run){
             super(left,top,width,height,Component.literal(label),button->run.run(),DEFAULT_NARRATION);
             this.icon=icon;this.primary=primary;this.iconOnly=iconOnly;
@@ -487,6 +450,13 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
             cut(g,left,top,wide,high,2,hot?MINT:LINE);
             cut(g,left+1,top+1,wide-2,high-2,2,hot?accentSurface(fill,27):fill);
             if(selected)g.fill(left+3,top+high-3,left+wide-3,top+high-2,DuOsTheme.accent());
+            if(stacked){
+                int n=size(10);String caption=getMessage().getString();
+                float scale=Math.min(.76f*unit,(float)(wide-size(4))/Math.max(1,font.width(caption)));
+                drawGlyph(g,icon,left+(wide-n)/2,top+size(2),n);
+                textAt(g,caption,left+(wide-font.width(caption)*scale)/2,top+size(13),wide-size(3),scale,PAPER);
+                return;
+            }
             int n=Math.min(high-size(5),size(iconOnly?15:12));
             int gap=size(3),available=wide-n-gap-size(5);
             String caption=getMessage().getString();
@@ -498,15 +468,15 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         }
     }
     @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){
-        if(shopList!=null && dy!=0 && shopList.contains(mx,my)){
-            shopScroll.move(-dy*size(26));
+        if(activityList!=null && dy!=0 && activityList.contains(mx,my)){
+            activityScroll.move(-dy*size(26));
             return true;
         }
         return super.mouseScrolled(mx,my,dx,dy);
     }
     @Override public void shiftPhone(int dx,int dy){
         x+=dx;y+=dy;
-        if(shopList!=null)shopList.shift(dx,dy);
+        if(activityList!=null)activityList.shift(dx,dy);
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float dt){}
@@ -514,14 +484,14 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         switch(page){
             case OPENING,HOME -> minecraft.setScreen(parent);
             case REVIEW -> show(Page.TRANSFER);
-            case SHOP_REVIEW -> openShops(false);
+            case RECEIPT -> show(receiptBack);
             default -> show(Page.HOME);
         }
     }
     @Override public boolean keyPressed(int key,int scan,int mods){
         if(key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){onClose();return true;}
-        if(shopList!=null && (key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP || key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN)){
-            shopScroll.move((key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN?1:-1)*shopList.height());
+        if(activityList!=null && (key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP || key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN)){
+            activityScroll.move((key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN?1:-1)*activityList.height());
             return true;
         }
         return super.keyPressed(key,scan,mods);

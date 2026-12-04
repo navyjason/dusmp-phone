@@ -38,7 +38,7 @@ final class AppTile extends AbstractButton {
         int side=Math.clamp(h-(caption?25:13),9,32);
         int iy=y+Math.max(2,(h-side-(caption?22:12))/2);
         DuOsTheme.icon(g,app,cx-side/2,iy,side);
-        if(app==App.MESSAGES)DuOsTheme.badge(g,cx+side/2+4,iy-2,unread);
+        if(app==App.MESSAGES || app==App.STORIES)DuOsTheme.badge(g,cx+side/2+4,iy-2,unread);
         float labelScale=labelScale(font);
         g.pose().pushPose();g.pose().translate(cx,iy+side+3,0);g.pose().scale(labelScale,labelScale,1);
         g.drawString(font,app.title(),-font.width(app.title())/2,0,active?DuOsTheme.PAPER:DuOsTheme.MUTED,false);

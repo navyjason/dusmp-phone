@@ -29,7 +29,7 @@ final class DuOsEntry extends PhoneRow {
         asset=PhoneScreen.str(row,page.equals("Quack")?"asset":"id");
         title=switch(page){
             case "Contacts"->PhoneScreen.str(row,"nickname");
-            case "Members","Quack"->PhoneScreen.str(row,"name");
+            case "Members","Quack","Mentions"->PhoneScreen.str(row,"name");
             default->PhoneScreen.str(row,"title");
         };
         unread=row.has("unread")?row.get("unread").getAsInt():row.has("likes")?row.get("likes").getAsInt():0;
@@ -40,6 +40,7 @@ final class DuOsEntry extends PhoneRow {
             case "Messages"->(asset.startsWith("group:")?"Group chat":"Direct message")+
                     (row.has("muted") && row.get("muted").getAsInt()!=0?" · Muted":"");
             case "Quack"->PhoneScreen.str(row,"caption");
+            case "Mentions"->PhoneScreen.str(row,"text");
             default->"";
         };
     }
@@ -64,12 +65,15 @@ final class DuOsEntry extends PhoneRow {
         }else{
             AppTile.App app=page.equals("Messages")?AppTile.App.MESSAGES:AppTile.App.CONTACTS;
             if(page.equals("Messages") && asset.startsWith("group:"))SocialControl.group(g,groupIcon,x+5,y+(h-16)/2,16);
+            else if(page.equals("Mentions"))DuOsTheme.icon(g,AppTile.App.STORIES,x+5,y+(h-16)/2,16);
             else if(caller!=null)CallBanner.head(g,caller,x+5,y+(h-16)/2,16);
             else PhoneHeads.draw(g,person,name.isEmpty()?title:name,x+5,y+(h-16)/2,16);
-            String badge=page.equals("Messages") && unread>0?Integer.toString(unread):"›";
-            g.drawString(font,font.plainSubstrByWidth(title,w-38-font.width(badge)),x+26,y+4,DuOsTheme.PAPER,false);
+            boolean badge=page.equals("Messages") && unread>0;
+            int markWidth=badge?Math.max(9,(int)Math.ceil(font.width(unread>99?"99+":Integer.toString(unread))*.75)+4):font.width("›");
+            g.drawString(font,font.plainSubstrByWidth(title,w-38-markWidth),x+26,y+4,DuOsTheme.PAPER,false);
             g.drawString(font,font.plainSubstrByWidth(caller==null?detail:caller.label(),w-31),x+26,y+15,DuOsTheme.MUTED,false);
-            g.drawString(font,badge,x+w-font.width(badge)-6,y+(h-7)/2,DuOsTheme.MINT,false);
+            if(badge)DuOsTheme.badge(g,x+w-5,y+(h-9)/2,unread);
+            else g.drawString(font,"›",x+w-markWidth-6,y+(h-7)/2,DuOsTheme.MINT,false);
         }
     }
     private void preview(GuiGraphics g,int x,int y,int width,int height,boolean contain){

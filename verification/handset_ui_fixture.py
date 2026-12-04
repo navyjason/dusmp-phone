@@ -71,6 +71,7 @@ async def main():
             post=as_peer("post",asset=cover,caption="Lighthouse above the #harbor")["id"]
             as_peer("story_comment",id=post,text="See you at the lighthouse")
 
+        tag_fixture_seeded = False
         home_actor = None
         home_scenario = os.getenv("DUOS_HOME_190") or os.getenv("DUOS_PHONE_191")
         awaiting_dm = None
@@ -99,7 +100,7 @@ async def main():
 
         fail_first_wallet_read = bool(os.getenv("DUOS_COMMERCE_CHECK"))
         def action(actor, name, unused_backend_team, req):
-            nonlocal first_photo, home_actor, awaiting_dm, fail_first_wallet_read
+            nonlocal first_photo, home_actor, awaiting_dm, fail_first_wallet_read, tag_fixture_seeded
             if fail_first_wallet_read and req.get("action") == "bank_identity":
                 fail_first_wallet_read = False
                 raise ServiceError(503, "Bank directory unavailable")
@@ -116,6 +117,14 @@ async def main():
                 first_photo = photo
                 raise ServiceError(429, "Media transfers are busy; retry shortly")
             result = execute(actor, name, team, req)
+            if os.getenv("DUOS_QUACK_TAG_CHECK") and not tag_fixture_seeded and actor != peer and req.get("action")=="home":
+                from base64 import b64encode
+                from test_service import png
+                tag_fixture_seeded = True
+                photo_id=as_peer("upload",type="photo",title="Lighthouse",data=b64encode(png()).decode())["asset"]
+                target="@"+result["number"]
+                post_id=as_peer("post",asset=photo_id,caption="Lighthouse for "+target)["id"]
+                as_peer("story_comment",id=post_id,text="Meet us here "+target)
             if home_scenario and req.get("homePhoto") and result.get("asset"):
                 with home_results.open("a", encoding="ascii") as log:
                     print(result["asset"], file=log)

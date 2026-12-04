@@ -47,6 +47,14 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
     void unreadChanged(){
         if(page.equals("Messages") || page.equals("Home"))socialRefresh=true;
     }
+    void quackChanged(JsonObject result){
+        if(page.equals("Home") || page.equals("Quack"))drawControls();
+        if(page.equals("Mentions") && before==0 && windowPages.size()<=1 && motion.atStart())socialRefresh=true;
+        var latest=result.get("quackLatest");
+        if(page.equals("Story") && latest!=null && latest.isJsonObject() && selectedId.equals(str(latest.getAsJsonObject(),"story"))){
+            checkStoryTags=true;nextCommentsRefresh=0;
+        }
+    }
     private Calls.Person participant;
     private int settingsState;
     private long busySince,sentUntil;
@@ -123,6 +131,8 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
     private JsonObject selectedComment=new JsonObject();
     private String commentDraft="",commentOp="",commentSentText="",deleteCommentOp="";
     private long nextCommentsRefresh;
+    private boolean checkStoryTags,storyFromMentions;
+    private static final String TAG_HINT="Tag a player with @name, @{Display Name} or @123. Shift+Enter adds a line break.";
     private String storyQuery="",storySearchText="";
     private long searchAt;
     private EditBox storySearch;
@@ -536,14 +546,17 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
         }));
     }
     @Override public void removed() {
-        remember();releasePicture();thumbs.clear();homePhoto.removed();
+        releaseHomePlayer();remember();releasePicture();thumbs.clear();homePhoto.removed();
         generation++;loading=false;reading=false;started=false;
+    }
+    private void releaseHomePlayer() {
+        if(homePlayer!=null){homePlayer.releaseSprite();homePlayer=null;}
     }
     private void releasePicture() {
         if(picture!=null) {Handset.mc.getTextureManager().release(picture); picture=null;}
     }
     private void go(String next) {
-        next=routePage(next);socialRefresh=false;popupRow=null;popupButtons.clear();
+        next=routePage(next);if(!next.equals("Home"))releaseHomePlayer();socialRefresh=false;popupRow=null;popupButtons.clear();
         if(next.equals("Home")){storyQuery="";storySearchText="";}
         if(!next.equals("Quack"))searchAt=0;
         remember(); releasePicture();
@@ -605,12 +618,13 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
         String action=switch(page) {
             case "Home","Contacts","Add member","Messages" -> "home";
             case "New chat" -> "recipients";
-            case "Gallery" -> "gallery"; case "Stickers" -> "stickers"; case "Quack" -> "feed";
+            case "Gallery" -> "gallery"; case "Stickers" -> "stickers"; case "Quack" -> "feed"; case "Mentions" -> "quack_tags";
             case "Conversation" -> "history"; case "Members" -> "members"; case "Story" -> "story_comments"; default -> "";
         };
         if(action.isEmpty() || reading)return null;
         if(action.equals("home")){socialRefresh=false;nextSocialRefresh=System.nanoTime()+15_000_000_000L;}
         var q=params("thread",thread); if(before>0) q.addProperty("before",before);
+        if(action.equals("quack_tags")){socialRefresh=false;q.addProperty("limit",25);}
         if(action.equals("recipients")){
             nextSocialRefresh=System.nanoTime()+8_000_000_000L;
             if(data.has("revision"))q.addProperty("revision",str(data,"revision"));
@@ -651,6 +665,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                 readError=true;status=str(r,"error");return;
             }
             if(readError){status="";readError=false;}
+            if(action.equals("home"))Handset.quackUpdate(r,false);
             if(r.has("globalDraft")) updateGlobalDraft(q,r);
             boolean chromeChanged=false;
             if(action.equals("history") && !hud()){
@@ -665,11 +680,21 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             boolean firstLoad=data.isEmpty();
             String list=switch(page){
                 case "Contacts","Add member"->"contacts";case "New chat"->"recipients";case "Messages"->"threads";case "Gallery","Stickers"->"assets";
-                case "Conversation"->"messages";case "Quack"->"posts";case "Story"->"comments";case "Members"->"members";default->"";
+                case "Conversation"->"messages";case "Quack"->"posts";case "Mentions"->"rows";case "Story"->"comments";case "Members"->"members";default->"";
             };
             var updated=new ArrayList<JsonObject>();
             if(!list.isEmpty() && r.has(list)) for(var item:r.getAsJsonArray(list)) updated.add(item.getAsJsonObject());
+            if(action.equals("quack_tags")){
+                for(var row:updated)row.addProperty("id",str(row,"seq"));
+            }
             if(action.equals("story_comments")){
+                if(checkStoryTags){
+                    checkStoryTags=false;
+                    Handset.request("read_quack_tags",params("story",str(selectedStory,"id")),result->{
+                        if(result.has("error")){if(view==generation)checkStoryTags=true;return;}
+                        Handset.quackUpdate(result,false);
+                    });
+                }
                 selectedStory.add("commentCount",r.get("count"));
                 if(before==0){
                     selectedStory.addProperty("latestComment",updated.isEmpty()?"":str(updated.getFirst(),"text"));
@@ -697,7 +722,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                 before=windowPages.getFirst().cursor();pageDirection=0;firstLoad=true;
                 updated=new ArrayList<>();
                 for(var slice:windowPages)updated.addAll(slice.rows());
-            }else if(!hud() && Set.of("history","gallery","stickers","feed","story_comments").contains(action)){
+            }else if(!hud() && Set.of("history","gallery","stickers","feed","quack_tags","story_comments").contains(action)){
                 windowPages.clear();windowPages.add(new ListPage(before,updated));
                 if(before==0){pages.clear();rowsBeforeWindow=0;}
             }
@@ -740,8 +765,10 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
         if(page.equals("Home")) {
             homeLayout=HomeLayout.fit(w,h,AppTile.App.values().length);
             var player=homeLayout.player();
-            if(homePlayer==null || homePlayer.getWidth()!=player.width() || homePlayer.getHeight()!=player.height())
-                homePlayer=new PlayerPreview(x+player.left(),y+player.top(),player.width(),player.height());
+            if(homePlayer==null || homePlayer.getWidth()!=player.width() || homePlayer.getHeight()!=player.height()){
+                releaseHomePlayer();
+                homePlayer=PlayerPreview.forHome(x+player.left(),y+player.top(),player.width(),player.height());
+            }
             else homePlayer.setPosition(x+player.left(),y+player.top());
             addRenderableWidget(homePlayer);
             if(refocusPlayer)setFocused(homePlayer);
@@ -749,7 +776,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             if(data.has("threads"))for(var item:data.getAsJsonArray("threads"))unread+=item.getAsJsonObject().get("unread").getAsInt();
             int i=0; for(var app:AppTile.App.values()){
                 int left=x+homeLayout.tileX(i),top=y+homeLayout.tileY(i++);
-                addRenderableWidget(new AppTile(left,top,homeLayout.cellWidth()-2,homeLayout.tileHeight(),app,unread,()->{
+                addRenderableWidget(new AppTile(left,top,homeLayout.cellWidth()-2,homeLayout.tileHeight(),app,app==AppTile.App.STORIES?Handset.quackUnread:unread,()->{
                     listMode="";
                     if(app==AppTile.App.CAMERA)Media.capture(this);
                     else if(app==AppTile.App.HATS)Handset.openHats(this);
@@ -763,6 +790,8 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             input(formHint,65,formAction.equals("edit_message") || formAction.equals("send")?512:formAction.equals("post")?280:formAction.equals("edit_contact")?40:formAction.equals("contact")?128:100,formValue);
             setInitialFocus(field);
             if(formAction.equals("post")){
+                field.setHint(Component.literal("Caption · @tag"));
+                field.setTooltip(Tooltip.create(Component.literal(TAG_HINT)));
                 int half=(w-22)/2;
                 button("Emoji",10,90,half,this::emoji);button("Confirm",12+half,90,w-22-half,this::submitForm);
             }else if(formAction.equals("contact")){
@@ -866,6 +895,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                 case "Gallery","Stickers" -> galleryControls();
                 case "Quack" -> {
                     toolbar("Camera",0,()->CameraScreen.openStories(this));
+                    toolbar("Mentions"+(Handset.quackUnread>0?" ("+Handset.quackUnread+")":""),1,()->go("Mentions"));
                     bottomAction("New post",this::storyGallery);
                     var hint=Component.literal("Search or #hashtag");
                     storySearch=new EditBox(font,x+10,y+32,w-20,17,hint);
@@ -928,7 +958,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                     if(!data.has("canManage") || !data.get("canManage").getAsBoolean())top=55;
                 }
             }
-            if(page.equals("Gallery") || page.equals("Stickers") || !hud() && Set.of("Quack","Messages","Contacts","Members","Add member","New chat").contains(page)){
+            if(page.equals("Gallery") || page.equals("Stickers") || !hud() && Set.of("Quack","Mentions","Messages","Contacts","Members","Add member","New chat").contains(page)){
                 drawAppEntries();return;
             }
             visible=0;
@@ -1195,6 +1225,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             case "Messages"->str(r,"title")+(r.get("unread").getAsInt()>0?"  • "+str(r,"unread"):"");
             case "Conversation"->str(r,"name")+"  "+(str(r,"asset").isEmpty()?str(r,"text"):"["+str(r,"type")+"] "+str(r,"text"));
             case "Quack"->str(r,"name")+"  ♥ "+str(r,"likes");
+            case "Mentions"->str(r,"name")+" · "+str(r,"text");
             default->str(r,"title");
         };
     }
@@ -1208,11 +1239,8 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             case "Members"->openDirect(params("number",str(row,"number")));
             case "Conversation"->{rememberThreadPosition();selectedId=str(row,"id");selectedText=str(row,"text");selectedQuote=PhoneRow.quote(row);selectedType=str(row,"type");asset=str(row,"asset");selectedDuration=ClipLength.from(row,"durationMs");
                 ownMessage=minecraft!=null && minecraft.player!=null && minecraft.player.getUUID().toString().equals(str(row,"author"));go("Message");}
-            case "Quack"->{
-                String id=str(row,"id");
-                if(!id.equals(str(selectedStory,"id"))){commentDraft="";commentOp="";commentSentText="";}
-                selectedStory=row;openStory();
-            }
+            case "Quack"->selectStory(row,false);
+            case "Mentions"->call("quack_post",params("id",str(row,"story")),r->selectStory(r.getAsJsonObject("post"),true));
             default->{
                 asset=str(row,"id");selectedType=str(row,"type");
                 if(listMode.equals("attach")){
@@ -1223,6 +1251,10 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                 else showPicture(asset);
             }
         }
+    }
+    private void selectStory(JsonObject row,boolean fromMentions){
+        if(!str(row,"id").equals(str(selectedStory,"id"))){commentDraft="";commentOp="";commentSentText="";}
+        selectedStory=row;storyFromMentions=fromMentions;checkStoryTags=true;openStory();
     }
     private void openStory(){
         selectedId=str(selectedStory,"id");asset=str(selectedStory,"asset");selectedText=str(selectedStory,"caption");go("Story");
@@ -1242,8 +1274,9 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             }));
 
         int bar=h-45;
-        var draft=new ParagraphField(font,x+30,y+bar+2,w-59,20,Component.literal("Comment…"),280);
+        var draft=new ParagraphField(font,x+30,y+bar+2,w-59,20,Component.literal("Comment · @tag"),280);
         draft.wrap(2);draft.setBordered(false);draft.setValue(commentDraft);
+        draft.setTooltip(Tooltip.create(Component.literal(TAG_HINT)));
         field=addRenderableWidget(draft);
         var post=addRenderableWidget(new SocialControl(x+w-25,y+bar,18,21,"Post comment",SocialControl.Icon.SEND,"",false,this::postComment));
         post.active=!commentDraft.isBlank();
@@ -1474,7 +1507,8 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             case "New chat" -> go("Messages");
             case "Participant" -> go(Calls.members().isEmpty()?"Calls":"Participants");
             case "Participants" -> go("Calls");
-            case "Story" -> go("Quack");
+            case "Story" -> go(storyFromMentions?"Mentions":"Quack");
+            case "Mentions" -> go("Quack");
             case "Delete comment" -> openStory();
             case "Photo" -> {if(photoBack.equals("Story"))openStory();else if(photoBack.equals("Conversation"))returnToThread();else go(photoBack.isBlank()?"Gallery":photoBack);}
             case "Cards","Contact" -> go("Contacts");
@@ -1692,7 +1726,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
         if(!hud() && entries.isEmpty() && !reading && !readError && !data.isEmpty()){
             String empty=switch(page){
                 case "Add member"->"No contacts to add";case "New chat"->"No players listed";case "Gallery"->"Your gallery is empty";case "Contacts"->"No saved contacts";
-                case "Quack"->storyQuery.isEmpty()?"No posts yet":"No matching posts";case "Messages"->"No conversations yet";default->"";
+                case "Quack"->storyQuery.isEmpty()?"No posts yet":"No matching posts";case "Mentions"->"No unread mentions";case "Messages"->"No conversations yet";default->"";
             };
             if(!empty.isEmpty())g.drawString(font,empty,x+(w-font.width(empty))/2,y+top+16,DuOsTheme.MUTED,false);
         }

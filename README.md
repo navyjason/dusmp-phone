@@ -6,7 +6,7 @@ Press **0** and right-click to open the phone. **DuSocial** handles DMs, groups,
 
 ## Build
 
-In DuOS 1.12.0, Paybro uses your handset colours and opens directly to your shared wallet. Contacts can be added by display name and show the holder’s published digital ID. Players can choose card colours and present their own ID to a nearby player. Players can use their Discord display name on DuSMP or their three-digit phone number to receive a payment. Both servers use one balance and payment history per player. Paybro also shows nearby DuCommerce offers. The ID app displays the player's own DuCard.
+In DuOS 1.13.0, Paybro uses your handset colours and opens directly to your shared wallet. Contacts can be added by display name and show the holder’s published digital ID. Players can choose card colours and present their own ID to a nearby player. Players can use their Discord display name on DuSMP or their three-digit phone number to receive a payment. Both servers use one balance and payment history per player. Paybro has Send and Activity below the balance card and Profile in the top-right corner. Activity scrolls through transfer and DuCommerce purchase receipts. The ID app displays the player's own DuCard. The ID flips to show the back and supports optional details and sticker decorations. Quack tags reach the phone and the tagged player’s linked Discord account.
 
 Install DuCurrency 1.4.1, DuCommerce 1.1.0 and DuCard 1.0.1 on the client and server for these integrations. Operators must configure the shared bank and the matching Network Service before opening Paybro. [Operator guide](release/server.md)
 

@@ -1,16 +1,20 @@
 # DuOS for Islands and Adventure
 
-## Paybro, shops and digital ID
+## Paybro and digital ID
 
 Open Paybro to see your wallet. Your phone number, balance and activity are shared across Islands and Adventure. To send money, enter the recipient's DuSMP Discord display name or three-digit phone number. Players can receive payments while offline. Check the name, number and amount on the review screen before confirming. If two people share the same name, use the number printed on the recipient's phone. Players without a linked display name appear under their Minecraft name.
 
-Activity includes transfers and shop purchases with copyable receipts. **Shops** lists sales displays and shelves within eight blocks of your current location.
+Use **Send** and **Activity** at the bottom of Paybro. The small house between them returns to your balance. Open the profile icon at the top right to see your account number.
 
-Paybro follows your DuOS colour choices. The gold card shows your balance. Scroll in **Shops** to browse the nearby offers and click one to review the purchase.
+Paybro follows your DuOS colour choices. The gold card shows your balance. Scroll down in **Activity** to load older transfers and shop purchases. Select a payment to view or copy its receipt. Back returns you to the same place in the list. Visit DuCommerce shops in the world to make purchases.
 
-Open **ID** to see your card and portrait. Use its palette to choose the card’s base and trim from the DuOS colours. To show your public card, face a nearby player and use **Show ID**. The recipient can click the invitation to view it.
+Open **ID** to see your card and portrait. Tap the card to flip it and read the back. Choose which details to show and place up to three faded Gallery stickers behind the text. Your portrait and name always appear on an available card. Use its palette to choose the card’s base and trim from the DuOS colours. To show your public card, face a nearby player and use **Show ID**. The recipient can click the invitation to view it.
 
 In **Contacts**, use **Add contact** and enter a player’s DuSMP display name or three-digit number. If several players share a name, use their number. Select a contact to read the fields they have published on their ID. Back opens the usual contact actions. **My ID** opens your own document.
+
+Tag a player in a Quack caption or comment with **@name** or **@123**. For a display name with spaces, use **@{Meadow Jay}**. Tags appear in the Quack mentions inbox, and linked players receive a mention in the Quack Discord channel. DuSocial shows its own red unread badges.
+
+The Home screen displays your current skin and pose as a pixel sprite. Drag it to rotate.
 
 At Minecraft GUI scales 1 and 2, the handset keeps its 3× size wherever the window can fit it. Minecraft’s HUD keeps its selected scale.
 

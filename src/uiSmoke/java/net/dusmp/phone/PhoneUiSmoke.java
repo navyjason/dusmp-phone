@@ -183,17 +183,43 @@ public final class PhoneUiSmoke {
             var response=new com.google.gson.JsonObject();response.addProperty("complete",true);response.add("profile",record);
             response.addProperty("primary","MINT");response.addProperty("accent","PINE");
             var accept=IdentityScreen.class.getDeclaredMethod("accept",com.google.gson.JsonObject.class);accept.setAccessible(true);accept.invoke(card,response);
+            var design=com.google.gson.JsonParser.parseString("""
+                {"complete":true,"name":"Lojista","availableFields":["name","photo","nationality","pronouns"],
+                 "visible":["name","photo","nationality"],"fields":{"name":"Alex Vale","nationality":"NL","pronouns":"They/Them"},
+                 "stickers":[{"id":"s1","name":"Star","png":"iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAKUlEQVR4nGNgQALvNsr8B2FkMRSAVQFMEBfGqwivSTjtJ8kdOF2PzAcAI4liKUl709wAAAAASUVORK5CYII="}]}
+                """).getAsJsonObject();
+            var method=IdentityScreen.class.getDeclaredMethod("acceptDesign",com.google.gson.JsonObject.class);
+            method.setAccessible(true);method.invoke(card,design);
+            var art=IdentityScreen.class.getDeclaredField("art");art.setAccessible(true);
+            if(((java.util.Map<?,?>)art.get(card)).size()!=1)throw new AssertionError("Sticker was not decoded");
+            var ended=IdentityScreen.class.getDeclaredField("libraryEnded");ended.setAccessible(true);ended.setBoolean(card,true);
+            var shown=IdentityScreen.class.getDeclaredMethod("shown",String.class);shown.setAccessible(true);
+            if((boolean)shown.invoke(card,"pronouns") || !(boolean)shown.invoke(card,"nationality"))throw new AssertionError("Front/back did not use selected fields");
         }else if(step==1){
-            screenshot(mc,"identity-card");verifyLayout(mc);
-            widgets(mc,net.minecraft.client.gui.components.Button.class).stream().filter(b->b.getMessage().getString().equals(PhoneI18n.tr("dusmp_phone.id_colours"))).findFirst().orElseThrow().onPress();
+            screenshot(mc,"identity-card");verifyLayout(mc);idButton(mc,"id_flip_back").onPress();
         }else if(step==2){
+            screenshot(mc,"identity-details");verifyLayout(mc);idButton(mc,"registration_copy");
+            var flip=idButton(mc,"id_flip_front");
+            if(!mc.screen.mouseScrolled(flip.getX()+3,flip.getY()+3,0,-1))throw new AssertionError("Card did not scroll");
+            flip.onPress();idButton(mc,"id_fields").onPress();
+        }else if(step==3){
+            screenshot(mc,"identity-fields");verifyLayout(mc);
+            for(String required:java.util.List.of("name","photo")){
+                String label=PhoneI18n.tr("dusmp_phone."+required)+" · "+PhoneI18n.tr("dusmp_phone.id_required");
+                var locked=widgets(mc,net.minecraft.client.gui.components.Button.class).stream().filter(b->b.getMessage().getString().equals(label)).findFirst().orElseThrow();
+                if(locked.active)throw new AssertionError("Mandatory field can be hidden: "+required);
+            }
+            mc.screen.onClose();idButton(mc,"id_stickers").onPress();
+        }else if(step==4){
+            verifyLayout(mc);idButton(mc,"id_remove_sticker");mc.screen.onClose();idButton(mc,"id_colours").onPress();
+        }else{
             for(var tint:PhoneTint.values())if(widgets(mc,net.minecraft.client.gui.components.Button.class).stream().noneMatch(b->b.getMessage().getString().equals(tint.label)))throw new AssertionError("Missing card tint "+tint);
             screenshot(mc,"identity-swatches");verifyLayout(mc);
-            widgets(mc,net.minecraft.client.gui.components.Button.class).stream().filter(b->b.getMessage().getString().equals(PhoneI18n.tr("dusmp_phone.details"))).findFirst().orElseThrow().onPress();
-        }else{
-            screenshot(mc,"identity-details");verifyLayout(mc);
-            Files.writeString(mc.gameDirectory.toPath().resolve("id-style-check.txt"),"PASS: card, published fields, incomplete card, 20 DuOS swatches, details, widget hitboxes");
+            Files.writeString(mc.gameDirectory.toPath().resolve("id-style-check.txt"),"PASS: flip both sides, scroll back, standard Back, mandatory photo and name, optional mask, sticker texture and removal, 20 DuOS swatches, widget hitboxes");
         }
+    }
+    private static net.minecraft.client.gui.components.Button idButton(Minecraft mc,String key){
+        return widgets(mc,net.minecraft.client.gui.components.Button.class).stream().filter(b->b.getMessage().getString().equals(PhoneI18n.tr("dusmp_phone."+key))).findFirst().orElseThrow();
     }
     private static void styledWallet(Minecraft mc,int stage)throws Exception{
         if(stage==0){
@@ -217,36 +243,49 @@ public final class PhoneUiSmoke {
         if(stage==1){
             if(mc.getWindow().getGuiScale()!=1)throw new AssertionError("Expected 1x GUI");
             screenshot(mc,"paybro-midnight");
-            var offers=new com.google.gson.JsonArray();
-            for(int i=1;i<=16;i++){
-                var offer=new com.google.gson.JsonObject();
-                offer.addProperty("itemId","minecraft:emerald");
-                offer.addProperty("itemName","Shop "+i);offer.addProperty("customName",true);
-                offer.addProperty("ownerName","Mira");offer.addProperty("priceCents",i*100);offer.addProperty("stock",8);
-                offers.add(offer);
+            verifyPaybroLayout(mc);
+            var send=button(mc,PhoneI18n.tr("dusmp_phone.transfer"));
+            var home=button(mc,PhoneI18n.tr("dusmp_phone.home"));
+            var activity=button(mc,PhoneI18n.tr("dusmp_phone.statement"));
+            var profile=button(mc,PhoneI18n.tr("dusmp_phone.profile"));
+            if(send.getRight()>home.getX() || home.getRight()>activity.getX() || send.getWidth()<=home.getWidth()
+                    || activity.getWidth()<=home.getWidth() || profile.getX()<=home.getX() || profile.getBottom()>=send.getY())
+                throw new AssertionError("Paybro navigation layout");
+            if(hasButton(mc,PhoneI18n.tr("dusmp_phone.shops")))throw new AssertionError("Shops still accessible");
+            // Include the repeated boundary transaction returned when another payment arrives between pages.
+            var append=PaybroScreen.class.getDeclaredMethod("appendHistory",com.google.gson.JsonObject.class);
+            append.setAccessible(true);
+            for(int start:new int[]{1,16}){
+                var rows=new com.google.gson.JsonArray();
+                for(int i=start;i<start+16;i++){
+                    var row=new com.google.gson.JsonObject();row.addProperty("id","receipt-"+i);
+                    row.addProperty("counterparty","Player "+i);row.addProperty("amountCents",i*100);
+                    row.addProperty("outgoing",i%2==0);row.addProperty("kind",i%3==0?"commerce":"transfer");
+                    rows.add(row);
+                }
+                var response=new com.google.gson.JsonObject();response.add("transactions",rows);
+                response.addProperty("hasMore",start==1);append.invoke(wallet,response);
             }
-            var shops=PaybroScreen.class.getDeclaredField("shops");
-            shops.setAccessible(true);shops.set(wallet,offers);
-            var page=PaybroScreen.class.getDeclaredField("page");
-            page.setAccessible(true);
-            for(var option:page.getType().getEnumConstants())if(option.toString().equals("SHOPS"))page.set(wallet,option);
+            var entries=PaybroScreen.class.getDeclaredField("activityRows");entries.setAccessible(true);
+            if(((java.util.List<?>)entries.get(wallet)).size()!=31)throw new AssertionError("Overlapping receipt counted twice");
+            var page=PaybroScreen.class.getDeclaredField("page");page.setAccessible(true);
+            for(var option:page.getType().getEnumConstants())if(option.toString().equals("STATEMENT"))page.set(wallet,option);
             mc.setScreen(wallet);
         }else if(stage==2){
-            var first=button(mc,PhoneI18n.tr("dusmp_phone.buy_item","Shop 1"));
-            if(hasButton(mc,PhoneI18n.tr("dusmp_phone.shops_refresh")))throw new AssertionError("Unexpected shop refresh");
-            if(wallet.mouseScrolled(0,0,0,-12))throw new AssertionError("Scrolled outside shop viewport");
-            if(!wallet.mouseScrolled(first.getX()+3,first.getY()+3,0,-80))throw new AssertionError("Wheel did not reach shop list");
+            var first=button(mc,PhoneI18n.tr("dusmp_phone.transaction_row","receipt-1"));
+            if(wallet.mouseScrolled(0,0,0,-12))throw new AssertionError("Scrolled outside Activity");
+            if(!wallet.mouseScrolled(first.getX()+3,first.getY()+3,0,-80))throw new AssertionError("Activity missed wheel input");
         }else{
-            var last=button(mc,PhoneI18n.tr("dusmp_phone.buy_item","Shop 16"));
-            if(hasButton(mc,PhoneI18n.tr("dusmp_phone.buy_item","Shop 1")))throw new AssertionError("First shop still active at bottom");
-            screenshot(mc,"paybro-shops-scrolled");
-            if(!wallet.mouseClicked(last.getX()+3,last.getY()+last.getHeight()/2,0))throw new AssertionError("Scrolled shop click missed");
-            var selected=PaybroScreen.class.getDeclaredField("selectedShop");
-            selected.setAccessible(true);
-            var offer=(com.google.gson.JsonObject)selected.get(wallet);
-            if(!"Shop 16".equals(PhoneI18n.itemName(offer)))throw new AssertionError("Wrong offer after scroll");
+            var last=button(mc,PhoneI18n.tr("dusmp_phone.transaction_row","receipt-31"));
+            if(hasButton(mc,PhoneI18n.tr("dusmp_phone.transaction_row","receipt-1")))throw new AssertionError("Offscreen receipt still clickable");
+            screenshot(mc,"paybro-activity-scrolled");
+            if(!wallet.mouseClicked(last.getX()+3,last.getY()+last.getHeight()/2,0))throw new AssertionError("Click missed scrolled receipt");
+            var selected=PaybroScreen.class.getDeclaredField("receipt");selected.setAccessible(true);
+            if(!"receipt-31".equals(PhoneScreen.str((com.google.gson.JsonObject)selected.get(wallet),"id")))throw new AssertionError("Wrong receipt");
+            wallet.onClose();
+            button(mc,PhoneI18n.tr("dusmp_phone.transaction_row","receipt-31"));
             Files.writeString(mc.gameDirectory.toPath().resolve("paybro-style-check.txt"),
-                    "PASS: dark palette balance card, 16 shops, smooth scroll to last row, bounded pointer input, correct offer on click.");
+                    "PASS: Send/Home/Activity footer, Profile in header, no Shops, two overlapping ledger pages, smooth scroll to receipt 31, correct receipt and scroll restored on Back.");
         }
     }
 
@@ -801,7 +840,7 @@ public final class PhoneUiSmoke {
             if(System.getenv("DUOS_ID_STYLE")!=null){
                 if(mc.screen==null)return;
                 idStyle(mc,step);
-                if(step++==3){step=-1;mc.stop();}else delay=12;
+                if(step++==5){step=-1;mc.stop();}else delay=12;
                 return;
             }
             if(System.getenv("DUOS_SCALE_FLOOR")!=null){
@@ -831,6 +870,10 @@ public final class PhoneUiSmoke {
             if(step==1 && System.getenv("DUOS_HEADS_CHECK")!=null){HeadRetentionSmoke.tick(mc);return;}
             if(step>=3 && System.getenv("DUOS_PHONE_191")!=null){
                 phone191(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
+            }
+            if(step>=3 && System.getenv("DUOS_HOME_SPRITE")!=null){
+                if(HomeSpriteSmoke.check(mc)){step=-1;mc.stop();}
+                return;
             }
             if(step>=3 && System.getenv("DUOS_HOME_190")!=null){
                 home190(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
@@ -1025,6 +1068,32 @@ public final class PhoneUiSmoke {
             }
             if(step>=3 && System.getenv("DUOS_CHAT_WORKFLOWS")!=null){
                 chatWorkflows(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
+            }
+            if(step>=3 && System.getenv("DUOS_QUACK_TAG_CHECK")!=null){
+                switch(step){
+                    case 3->{
+                        waitFor(mc.screen instanceof PhoneScreen && Handset.quackUnread==2 && hasButton(mc,"Quack"));
+                        var count=AppTile.class.getDeclaredField("unread");count.setAccessible(true);
+                        if(count.getInt(button(mc,"Quack"))!=2 || count.getInt(button(mc,"DuSocial"))!=0 || !Handset.hasNotification())
+                            throw new AssertionError("Quack and DuSocial counts mixed");
+                        press(mc,"Quack");
+                    }
+                    case 4->{waitFor(hasButton(mc,"Mentions (2)"));press(mc,"Mentions (2)");}
+                    case 5->{
+                        var rows=widgets(mc,PhoneRow.class);waitFor(rows.size()==2);
+                        if(rows.stream().noneMatch(r->r.getMessage().getString().contains("Mira · Lighthouse for @")))throw new AssertionError("Caption tag missing");
+                        rows.getFirst().onPress();
+                    }
+                    case 6->{
+                        waitFor(hasButton(mc,"Post comment") && Handset.quackUnread==0);
+                        if(Handset.hasNotification())throw new AssertionError("Old hotbar badge");
+                        screenshot(mc,"quack-tagged-story");press(mc,"Back");
+                    }
+                    case 7->{waitFor(!hasButton(mc,"Post comment") && widgets(mc,PhoneRow.class).isEmpty());press(mc,"Back");}
+                    case 8->{waitFor(hasButton(mc,"Mentions"));Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),
+                            "PASS: real caption and comment tags, Quack and DuSocial launcher counts, Mentions inbox, open tagged post, mark just that post read and clear hotbar badge.");step=-1;mc.stop();return;}
+                }
+                step++;delay=7;started=System.nanoTime();return;
             }
             if(step>=3 && System.getenv("DUOS_BADGE_CHECK")!=null){
                 badgeWorkflows(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
@@ -1576,7 +1645,7 @@ public final class PhoneUiSmoke {
             }
             case 4->{
                 waitFor(Handset.idle() && hasButton(mc,PhoneI18n.tr("dusmp_phone.transfer")));
-                verifyPaybroAccount(mc);verifyPaybroLayout(mc);screenshot(mc,"paybro-wallet");press(mc,PhoneI18n.tr("dusmp_phone.profile_id"));
+                verifyPaybroAccount(mc);verifyPaybroLayout(mc);screenshot(mc,"paybro-wallet");press(mc,PhoneI18n.tr("dusmp_phone.profile"));
             }
             case 5->{press(mc,PhoneI18n.tr("dusmp_phone.account_copy"));}
             case 6->{
@@ -1608,7 +1677,7 @@ public final class PhoneUiSmoke {
             }
             case 15->{verifyPaybroLayout(mc);screenshot(mc,"paybro-long-values-scale4");press(mc,PhoneI18n.tr("dusmp_phone.transfer"));}
             case 16->{verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer-scale4");press(mc,PhoneI18n.tr("dusmp_phone.continue"));}
-            case 17->{waitFor(hasButton(mc,PhoneI18n.tr("dusmp_phone.send_confirm")));verifyPaybroLayout(mc);screenshot(mc,"paybro-review-scale4");press(mc,PhoneI18n.tr("dusmp_phone.profile_id"));}
+            case 17->{waitFor(hasButton(mc,PhoneI18n.tr("dusmp_phone.send_confirm")));verifyPaybroLayout(mc);screenshot(mc,"paybro-review-scale4");press(mc,PhoneI18n.tr("dusmp_phone.profile"));}
             case 18->{verifyPaybroLayout(mc);screenshot(mc,"paybro-profile-scale4");PaybroScreen.open(null);}
             case 19->{waitFor(hasButton(mc,PhoneI18n.tr("dusmp_phone.transfer")));resizePaybro(mc,1920,1080,3);}
             case 20->{
