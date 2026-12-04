@@ -866,6 +866,7 @@ public final class PhoneUiSmoke {
         var mc=Minecraft.getInstance();
         if(step<0 || delay-->0 || mc.getOverlay()!=null)return;
         try {
+            if(System.getenv("DUOS_ID_EDIT_CHECK")!=null){IdentityEditSmoke.tick(mc);return;}
             if(System.getenv("DUOS_ID_STYLE")!=null){
                 if(mc.screen==null)return;
                 idStyle(mc,step);

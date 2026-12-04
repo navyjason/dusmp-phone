@@ -162,5 +162,10 @@
   "dusmp_phone.id_view_offer": "View ID",
   "dusmp_phone.id_offered": "%s is showing you their card. %s",
   "dusmp_phone.id_shown": "Your public ID was shown.",
-  "dusmp_phone.id_expired": "Ask the holder to show their ID again."
+  "dusmp_phone.id_expired": "Ask the holder to show their ID again.",
+  "dusmp_phone.id_edit_information": "Edit information",
+  "dusmp_phone.id_edit_opening": "Opening your character editor…",
+  "dusmp_phone.id_edit_unavailable": "DuCard editor unavailable.",
+  "dusmp_phone.id_edit_failed": "Could not open the editor. Try again.",
+  "dusmp_phone.non_binary": "Non-binary"
 }

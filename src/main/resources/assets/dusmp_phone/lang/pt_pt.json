@@ -162,5 +162,10 @@
   "dusmp_phone.id_view_offer": "Ver ID",
   "dusmp_phone.id_offered": "%s está a mostrar-te o seu cartão. %s",
   "dusmp_phone.id_shown": "O teu ID público foi mostrado.",
-  "dusmp_phone.id_expired": "Pede à pessoa para mostrar o ID novamente."
+  "dusmp_phone.id_expired": "Pede à pessoa para mostrar o ID novamente.",
+  "dusmp_phone.id_edit_information": "Editar informações",
+  "dusmp_phone.id_edit_opening": "A abrir o editor da tua personagem…",
+  "dusmp_phone.id_edit_unavailable": "Editor do DuCard indisponível.",
+  "dusmp_phone.id_edit_failed": "Não foi possível abrir o editor. Tenta novamente.",
+  "dusmp_phone.non_binary": "Não binário"
 }

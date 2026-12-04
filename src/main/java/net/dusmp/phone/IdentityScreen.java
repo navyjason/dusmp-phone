@@ -39,6 +39,7 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
     private PhoneTint primary=PhoneTint.BANANA,accent=PhoneTint.GOLD;
     private Page page=Page.CARD;
     private boolean pickAccent,loading,changing,ready;
+    private long editRequestedAt;
     private int x,y,w,h,scroll,total;
     private float unit,uw,uh,top;
     private ResourceLocation photo;
@@ -94,6 +95,17 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
         top=24/unit;
         addRenderableWidget(new DuOsButton(x+8,y+8,19,17,"Back",DuOsButton.Style.BACK,this::onClose));
         if(owner && ready && page==Page.CARD)icon(uw-22,3/unit,17,1,"id_show_nearby",false,this::showNearby);
+        if(owner && page==Page.CARD){
+            float lane=back && !PhoneScreen.str(profile,"uuid").isBlank()?uw-36:uw-12;
+            String label=tr("dusmp_phone.id_edit_information");
+            var edit=button(6,top+2,lane,14,label,this::editInformation,(g,b)->{
+                panel(g,b,controlFill(b,false));
+                int n=Math.min(10,b.getHeight()-3);
+                g.blit(ACTIONS,b.getX()+3,b.getY()+(b.getHeight()-n)/2,n,n,24f,0f,12,12,84,12);
+                text(g,label,20,top+6,lane-16,.72f,DuOsTheme.PAPER);
+            });
+            edit.active=editRequestedAt==0 && !changing;
+        }
         if(!ready && !loading && (owner || !target.isEmpty()))icon((uw-20)/2,top+55,20,6,"retry",false,this::refresh);
         if(!ready)return;
         switch(page){
@@ -149,6 +161,28 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
     }
     private void readDesign(){
         Handset.request("id_design_get",new JsonObject(),r->{if(Handset.mc.screen==this)acceptDesign(r);});
+    }
+    private void editInformation(){
+        if(!owner || changing || editRequestedAt!=0)return;
+        var connection=minecraft.getConnection();
+        if(connection==null || !(connection.hasChannel(ResourceLocation.parse("ducard:request"))
+                || connection.hasChannel(ResourceLocation.parse("ducard:lobby_v1")))){
+            status=tr("dusmp_phone.id_edit_unavailable");return;
+        }
+        try{
+            // DuCard authenticates the actor and owns draft, validation and publication.
+            // This same public entry point chooses its NeoForge or Paper lobby transport.
+            Class.forName("com.arthou.ducard.client.DuCardClient")
+                    .getMethod("send",String.class,Object.class).invoke(null,"edit",Map.of());
+            editRequestedAt=System.nanoTime();status=tr("dusmp_phone.id_edit_opening");rebuildWidgets();
+        }catch(ReflectiveOperationException | LinkageError unavailable){
+            status=tr("dusmp_phone.id_edit_unavailable");
+        }
+    }
+    @Override public void tick(){
+        if(editRequestedAt!=0 && System.nanoTime()-editRequestedAt>5_000_000_000L){
+            editRequestedAt=0;status=tr("dusmp_phone.id_edit_failed");rebuildWidgets();
+        }
     }
     private static List<String> strings(JsonObject data,String key){
         var items=new ArrayList<String>();
@@ -391,10 +425,19 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
     private String value(String key){
         String raw=PhoneScreen.str(fields,key);if(raw.isBlank())return key.equals("name")?holder:"—";
         if(key.equals("nationality") && raw.matches("[A-Za-z]{2}"))return new Locale.Builder().setRegion(raw).build().getDisplayCountry(PhoneI18n.locale());
-        if(key.equals("gender"))return switch(raw){case "male"->tr("dusmp_phone.male");case "female"->tr("dusmp_phone.female");case "private"->tr("dusmp_phone.private");default->raw;};
-        if(key.equals("pronouns") && raw.equals("any"))return tr("dusmp_phone.any_pronouns");
-        if(key.equals("sexuality") && raw.matches("[a-z_]+")){
-            try{var api=Class.forName("com.arthou.ducard.client.UiText");return (String)api.getMethod("get",String.class,String.class).invoke(null,minecraft.getLanguageManager().getSelected(),raw);}catch(ReflectiveOperationException ignored){}
+        if(key.equals("gender"))return switch(raw){case "male"->tr("dusmp_phone.male");case "female"->tr("dusmp_phone.female");case "non_binary"->tr("dusmp_phone.non_binary");case "private"->tr("dusmp_phone.private");default->raw;};
+        if(key.equals("pronouns"))return String.join("; ",Arrays.stream(raw.split(";")).map(String::strip).map(v->v.equals("any")?tr("dusmp_phone.any_pronouns"):v).toList());
+        if(key.equals("sexuality")){
+            var names=new ArrayList<String>();
+            for(String part:raw.split(";")){
+                String item=part.strip();
+                if(item.matches("[a-z_]+"))try{
+                    var api=Class.forName("com.arthou.ducard.client.UiText");
+                    item=(String)api.getMethod("get",String.class,String.class).invoke(null,minecraft.getLanguageManager().getSelected(),item);
+                }catch(ReflectiveOperationException ignored){}
+                if(!item.isBlank())names.add(item);
+            }
+            return String.join("; ",names);
         }
         return raw;
     }

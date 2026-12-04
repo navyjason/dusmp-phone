@@ -10,6 +10,8 @@ Paybro follows your DuOS colour choices. The gold card shows your balance. Scrol
 
 Open **ID** to see your card and portrait. Tap the card to flip it and read the back. Choose which details to show and place up to three faded Gallery stickers behind the text. Your portrait and name always appear on an available card. Select **Portrait background** and choose a Gallery thumbnail to frame your portrait with a blurred photo. Open the picker again and select **Remove background** to clear it. People viewing your ID see only the blurred copy. Use its palette to choose the card’s base and trim from the DuOS colours. To show your public card, face a nearby player and use **Show ID**. The recipient can click the invitation to view it.
 
+Select **Edit information** above your own card to open the DuCard editor. Your existing information is preserved, including multiple pronouns and sexualities. Confirm the changes in DuCard, then reopen ID to read the updated document. The edit action is available on your own card only.
+
 In **Contacts**, use **Add contact** and enter a player’s DuSMP display name or three-digit number. If several players share a name, use their number. Select a contact to read the fields they have published on their ID. Back opens the usual contact actions. **My ID** opens your own document.
 
 Tag a player in a Quack caption or comment with **@name** or **@123**. For a display name with spaces, use **@{Meadow Jay}**. Tags appear in the Quack mentions inbox, and linked players receive a mention in the Quack Discord channel. DuSocial shows its own red unread badges.

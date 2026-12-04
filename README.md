@@ -4,6 +4,8 @@ DuOS is the DuSMP phone and chat mod for Minecraft 1.21.1 on NeoForge and Java 2
 
 Press **0** and right-click to open the phone. **DuSocial** handles DMs, groups, voice notes and calls across Islands and Adventure. **Camera** and **Gallery** share photos, **Quack** publishes posts, and **Hats** lets players wear and customize their collection. Press **T** for Global and Team chat or **/** for commands. [Player guide](release/player.md) · [Home screen](verification/handset-1.9.1/home.png)
 
+DuOS 1.14.2 adds **Edit information** to your own ID. It opens the existing DuCard character editor, which validates and saves the character data. Confirm the character in DuCard to publish the changes. Shared contact cards remain view-only.
+
 In DuOS 1.14.1, the sprite beside your Gallery photo plays a different pixel animation each time you enter Home. In the ID app, choose a Gallery photo as the blurred background for your portrait. The same background appears when you show the card to someone else.
 
 ## Build

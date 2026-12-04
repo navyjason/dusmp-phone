@@ -201,6 +201,18 @@ if (providers.gradleProperty('phoneUiSmoke').isPresent()) {
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
     neoForge.mods.dusmp_phone.sourceSet(sourceSets.uiSmoke)
+    if (providers.gradleProperty('identityEditCheck').isPresent()) {
+        neoForge.runs.client.gameDirectory = layout.buildDirectory.dir('identity-edit-check').get().asFile
+        neoForge.runs.client.programArguments.addAll('--username','DuOsIdentityTest','--width','1280','--height','720')
+        tasks.matching { it.name == 'runClient' }.configureEach {
+            doFirst {
+                // This UI fixture never needs an input device or voice transmission.
+                def config = layout.buildDirectory.file('identity-edit-check/config/plasmovoice/client.toml').get().asFile
+                config.parentFile.mkdirs()
+                config.text = '[voice]\ndisabled = true\nmicrophone_disabled = true\ndisable_input_device = true\n'
+            }
+        }
+    }
     if (providers.gradleProperty('paybroWalletCheck').isPresent()) {
         neoForge.runs.client.gameDirectory = layout.buildDirectory.dir('paybro-wallet-check').get().asFile
     }
