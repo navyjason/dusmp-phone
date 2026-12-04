@@ -32,7 +32,7 @@ final class Backend {
     private static URI endpoint;
     private static String token;
     static PrintedPictureCache pictures;
-    static void start() {
+    static void start(net.minecraft.server.MinecraftServer server) {
         stop();
         io = new ThreadPoolExecutor(6, 6, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(64),
                 Thread.ofPlatform().daemon().name("DuSMP phone service-", 0).factory());
@@ -49,8 +49,10 @@ final class Backend {
         } catch (Exception missing) { endpoint=null; }
         pictures = new PrintedPictureCache(http,endpoint,token);
         NetworkPictures.start();
+        if(endpoint!=null && net.neoforged.fml.ModList.get().isLoaded("ducard"))IdentityPublications.start(server.getWorldPath(LevelResource.ROOT).resolve("ducard"), http, endpoint, token);
     }
     static void stop() {
+        IdentityPublications.stop();
         PaybroBridge.clear();
         banking.clear();
         NetworkPictures.stop();
@@ -155,6 +157,10 @@ final class Backend {
             server.execute(delivery(player, requestId, IdentityBridge.document(player), null, null, null));
             return;
         }
+        if (requestedAction.equals("id_show")) {
+            IdentityBridge.show(player,requestId,localIntent,endpoint,token,io);
+            return;
+        }
         if (requestedAction.startsWith("paybro_")) {
             dispatchPaybro(player, requestId, localIntent);
             return;
@@ -234,14 +240,14 @@ final class Backend {
         }
     }
 
-    private static JsonObject postPaybro(URI address,String bearer,JsonObject payload,UUID actor,String name)
+    static JsonObject postActor(URI address,String bearer,JsonObject payload,UUID actor,String name)
             throws java.io.IOException,InterruptedException {
         var request = HttpRequest.newBuilder(address).timeout(Duration.ofSeconds(8))
                 .header("Content-Type","application/json").header("Authorization","Bearer " + bearer)
                 .header("X-Player-UUID",actor.toString()).header("X-Player-Name",name);
         var response = http.send(request.POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build(),
                 HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) throw new java.io.IOException("Paybro service unavailable");
+        if (response.statusCode() != 200) throw new java.io.IOException("Phone service unavailable");
         return JsonParser.parseString(response.body()).getAsJsonObject();
     }
 
@@ -267,7 +273,7 @@ final class Backend {
             io.execute(() -> {
                 JsonObject reply;
                 try {
-                    reply = postPaybro(address,bearer,prepared.body(),actor,name);
+                    reply = postActor(address,bearer,prepared.body(),actor,name);
                 } catch (Exception unavailable) {
                     reply = failure("dusmp_phone.error.bank_unavailable");
                 }

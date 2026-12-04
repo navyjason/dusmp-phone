@@ -21,6 +21,7 @@ final class PhoneWindow {
 
     static boolean handset(Screen screen){return screen instanceof Surface surface && surface.isHandsetWindow();}
     static void install(IEventBus bus){
+        bus.addListener(EventPriority.HIGHEST,HandsetScale::layout);
         bus.addListener(EventPriority.LOW,PhoneWindow::press);
         bus.addListener(PhoneWindow::drag);
         bus.addListener(PhoneWindow::release);

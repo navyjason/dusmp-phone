@@ -100,6 +100,7 @@ public final class Handset {
         notify(card.name()+" offered a contact card · open Contacts");
     }
     static void install(IEventBus mod) {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(IdentityScreen::registerCommands);
         mod.addListener((RegisterKeyMappingsEvent e)->{e.register(equip);e.register(chatShortcut);});
         Calls.registerKeys(mod);
         var bus=NeoForge.EVENT_BUS;

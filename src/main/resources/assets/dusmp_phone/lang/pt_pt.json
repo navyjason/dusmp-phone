@@ -135,5 +135,16 @@
   "key.dusmp_phone.chat": "Abrir chat global e da equipe",
   "key.dusmp_phone.accept_call": "Atender chamada",
   "key.dusmp_phone.decline_call": "Recusar chamada",
-  "key.dusmp_phone.return_call": "Abrir chamada atual"
+  "key.dusmp_phone.return_call": "Abrir chamada atual",
+  "dusmp_phone.id_colours": "Cores do cartão",
+  "dusmp_phone.id_base": "Cor base",
+  "dusmp_phone.id_trim": "Destaque",
+  "dusmp_phone.id_show_nearby": "Mostrar o teu ID a um jogador próximo",
+  "dusmp_phone.id_aim": "Olha para um jogador até cinco blocos para mostrares o teu ID.",
+  "dusmp_phone.id_wait": "Espera um momento.",
+  "dusmp_phone.id_public_unavailable": "Nenhum ID público disponível.",
+  "dusmp_phone.id_view_offer": "Ver ID",
+  "dusmp_phone.id_offered": "%s está a mostrar-te o seu cartão. %s",
+  "dusmp_phone.id_shown": "O teu ID público foi mostrado.",
+  "dusmp_phone.id_expired": "Pede à pessoa para mostrar o ID novamente."
 }

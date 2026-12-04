@@ -20,7 +20,7 @@ public final class PhoneMod {
         ITEMS.register(bus);
         bus.addListener(Wire::register);
         HeldPhones.install(NeoForge.EVENT_BUS);
-        NeoForge.EVENT_BUS.addListener((ServerStartingEvent e) -> Backend.start());
+        NeoForge.EVENT_BUS.addListener((ServerStartingEvent e) -> Backend.start(e.getServer()));
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> Backend.stop());
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
             if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) Backend.forget(player,false);

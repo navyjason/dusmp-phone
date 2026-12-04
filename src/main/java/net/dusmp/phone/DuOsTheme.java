@@ -65,6 +65,7 @@ final class DuOsTheme {
         g.blit(NOTIFICATION,x,y,size,size,(frame%6)*32f,(frame/6)*32f,32,32,192,160);
     }
     private static final ResourceLocation HATS=asset("duos_hats.png");
+    private static final ResourceLocation ID=asset("duos_id.png");
     private static final ResourceLocation ACTIONS=asset("duos_actions.png");
     private static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
@@ -81,8 +82,8 @@ final class DuOsTheme {
         if(corner>1)g.fill(x+1,y+1,x+w-1,y+h-1,color);
     }
     static void icon(GuiGraphics g,AppTile.App app,int x,int y,int size){
-        if(app==AppTile.App.HATS){
-            g.blit(HATS,x,y,size,size,0F,0F,16,16,16,16);
+        if(app==AppTile.App.HATS || app==AppTile.App.ID){
+            g.blit(app==AppTile.App.ID?ID:HATS,x,y,size,size,0F,0F,16,16,16,16);
             return;
         }
         g.blit(APPS,x,y,size,size,app.atlasCell*16F,0F,16,16,128,16);
@@ -141,6 +142,7 @@ final class DuOsTheme {
         if(label.equals("Calls") || label.equals("• Calls"))return 27;
         if(label.equals("New group"))return 21;
         if(label.equals("New post"))return 12;
+        if(label.equals("View ID") || label.equals("My ID"))return 16;
         String verb=label.toLowerCase(java.util.Locale.ROOT).split(" ",2)[0];
         return switch(verb){
             case "message","messages","reply","threads" -> 0;

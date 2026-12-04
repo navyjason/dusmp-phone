@@ -94,7 +94,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
     private String namedAttachment="",attachmentName="",attachmentKind="";
     private record GallerySource(String page,String photo) {}
     private GallerySource gallerySource;
-    private String contactName="",contactNumber="",contactId="",formValue="";
+    private String contactName="",contactNumber="",contactId="",contactAliasValue="",formValue="";
     private int x,y,w,h,top,first,clock,generation,visible;
     private int transcriptHeight,drawnEntries;
     private final Map<Long,Long> chatPageUpper=new HashMap<>();
@@ -760,13 +760,20 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             }
             toolbar(Handset.silent?"Silent · Enable sound":"Sound on · Silence phone",0,()->{Handset.toggleSilent();drawControls();});
         } else if(page.equals("Form")) {
-            input(formHint,65,formAction.equals("edit_message") || formAction.equals("send")?512:formAction.equals("post")?280:formAction.equals("edit_contact")?40:100,formValue);
+            input(formHint,65,formAction.equals("edit_message") || formAction.equals("send")?512:formAction.equals("post")?280:formAction.equals("edit_contact")?40:formAction.equals("contact")?128:100,formValue);
             setInitialFocus(field);
             if(formAction.equals("post")){
                 int half=(w-22)/2;
                 button("Emoji",10,90,half,this::emoji);button("Confirm",12+half,90,w-22-half,this::submitForm);
+            }else if(formAction.equals("contact")){
+                var alias=new EditBox(font,x+10,y+87,w-20,17,Component.literal("Optional nickname"));
+                alias.setMaxLength(40);alias.setHint(Component.literal("Optional nickname"));alias.setValue(contactAliasValue);
+                alias.setResponder(value->contactAliasValue=value);
+                addRenderableWidget(alias);
+                button("Confirm",10,109,w-20,this::submitForm);
             }else button("Confirm",10,90,w-20,this::submitForm);
         } else if(page.equals("Contact")){
+            toolbar("View ID",0,this::openContactId);
             int row=Math.clamp((h-88)/3,17,30);
             contactAction("Message",0,row,()->openContact(false));
             contactAction("Call",1,row,()->openContact(true));
@@ -844,7 +851,8 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                     socialAction("New chat","",SocialControl.Icon.NEW_CHAT,0,2,()->{pickerNumber="";go("New chat");});
                     socialAction("New group","",SocialControl.Icon.NEW_GROUP,1,2,()->form("group","Group name"));
                     top=65;}
-                case "Contacts" -> {toolbar("Add contact",0,()->form("contact","Number and optional nickname"));
+                case "Contacts" -> {toolbar("Add contact",0,()->{contactAliasValue="";form("contact","Player name or number");});
+                    toolbar("My ID",1,()->IdentityScreen.open(this));
                     bottomAction("Cards ("+Handset.cards.size()+")",()->go("Cards"));top=34;}
                 case "Cards" -> {
                     if(Handset.cards.isEmpty())status="Right-click a player with your phone to offer a card";
@@ -1196,7 +1204,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                 threadMuted=row.has("muted") && row.get("muted").getAsInt()!=0;go("Conversation");}
             case "Add member"->addMember(str(row,"number"));
             case "New chat"->openDirect(str(row,"number").isEmpty()?params("recipient",str(row,"id")):params("number",str(row,"number")));
-            case "Contacts"->{contactName=str(row,"nickname");contactNumber=str(row,"number");contactId=str(row,"id");go("Contact");}
+            case "Contacts"->{contactName=str(row,"nickname");contactNumber=str(row,"number");contactId=str(row,"id");go("Contact");openContactId();}
             case "Members"->openDirect(params("number",str(row,"number")));
             case "Conversation"->{rememberThreadPosition();selectedId=str(row,"id");selectedText=str(row,"text");selectedQuote=PhoneRow.quote(row);selectedType=str(row,"type");asset=str(row,"asset");selectedDuration=ClipLength.from(row,"durationMs");
                 ownMessage=minecraft!=null && minecraft.player!=null && minecraft.player.getUUID().toString().equals(str(row,"author"));go("Message");}
@@ -1294,6 +1302,9 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             credit=str(r,"creator");selectedType=str(r,"type");
         },()->status="Could not display image"));
     }
+    private void openContactId(){
+        IdentityScreen.openContact(this,contactId,contactName);
+    }
     private void openContact(boolean dial){
         call("dm",params("number",contactNumber),r->{selectThread(str(r,"thread"),contactName);
             go("Conversation");if(dial)Voice.call(this,thread);});
@@ -1302,6 +1313,12 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
     private void form(String action,String hint,String value) {formAction=action;formHint=hint;formOrigin=page;formValue=value;go("Form");}
     private void submitForm() {
         String text=value();var q=params("thread",thread,"title",text,"asset",asset,"caption",text);
+        if(formAction.equals("contact")){
+            if(text.isBlank()){status="Enter a player name or phone number";return;}
+            var contact=params("lookup",text,"nickname",contactAliasValue.strip());
+            contact.addProperty("customNickname",!contactAliasValue.isBlank());
+            call("contact",contact,r->go("Contacts"));return;
+        }
         if(formAction.equals("edit_contact")){
             var contact=params("number",contactNumber,"nickname",text);
             contact.addProperty("customNickname",true);
@@ -1326,14 +1343,14 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             if(!text.matches("[0-9]{3}")){status="Enter a three-digit number";return;}
             call("dm",params("number",text),r->{go("Calls");Voice.call(this,str(r,"thread"));});return;
         }
-        if(Set.of("contact","add","remove").contains(formAction)) {
+        if(Set.of("add","remove").contains(formAction)) {
             String[] parts=text.split("\\s+",2);q.addProperty("number",parts[0]);if(parts.length>1){q.addProperty("nickname",parts[1]);q.addProperty("customNickname",true);}
         }
         call(formAction,q,r->{if(r.has("thread")){selectThread(str(r,"thread"),r.has("title")?str(r,"title"):text);go("Conversation");}
             else if(formAction.equals("crop")){
                 if(photoBack.equals("Message")||photoBack.equals("Story")) gallerySource=new GallerySource(photoBack,asset);
                 go("Stickers");
-            }else go(switch(formAction){case "contact"->"Contacts";case "post"->"Quack";default->"Members";});});
+            }else go(switch(formAction){case "post"->"Quack";default->"Members";});});
     }
     void send() {
         if(field==null)return;

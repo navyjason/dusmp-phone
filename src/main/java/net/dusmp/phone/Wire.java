@@ -24,6 +24,7 @@ final class Wire {
     }
     static void register(RegisterPayloadHandlersEvent event) {
         ContactCards.register(event);
+        IdentityBridge.register(event);
         HeldPhones.register(event);
         event.registrar("1").optional().executesOn(net.neoforged.neoforge.network.registration.HandlerThread.NETWORK).playBidirectional(Frame.TYPE, Frame.CODEC, (frame, context) -> {
             if (context.player() instanceof ServerPlayer player) Backend.receive(player,frame);

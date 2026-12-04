@@ -42,8 +42,8 @@ final class CameraAim {
         if(!captured || mc.player==null)return;
         var window=mc.getWindow();
         double sensitivity=Math.pow(mc.options.sensitivity().get()*.6+.2,3)*8/zoom;
-        double dx=(x-lastX)*window.getScreenWidth()/window.getGuiScaledWidth();
-        double dy=(y-lastY)*window.getScreenHeight()/window.getGuiScaledHeight();
+        double dx=(x-lastX)*window.getScreenWidth()/HandsetScale.mouseWidth(window.getGuiScaledWidth());
+        double dy=(y-lastY)*window.getScreenHeight()/HandsetScale.mouseHeight(window.getGuiScaledHeight());
         mc.player.turn(dx*sensitivity,dy*sensitivity*(mc.options.invertYMouse().get()?-1:1));
         lastX=x;lastY=y;
     }

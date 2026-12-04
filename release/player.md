@@ -6,9 +6,13 @@ Open Paybro to see your wallet. Your phone number, balance and activity are shar
 
 Activity includes transfers and shop purchases with copyable receipts. **Shops** lists sales displays and shelves within eight blocks of your current location.
 
-Open **ID** to view your completed DuCard portrait and profile. **Document**
-shows the digital card; **Details** scrolls through the saved fields. The app
-reads your own document. Paybro and ID use the selected Minecraft language.
+Paybro follows your DuOS colour choices. The gold card shows your balance. Scroll in **Shops** to browse the nearby offers and click one to review the purchase.
+
+Open **ID** to see your card and portrait. Use its palette to choose the card’s base and trim from the DuOS colours. To show your public card, face a nearby player and use **Show ID**. The recipient can click the invitation to view it.
+
+In **Contacts**, use **Add contact** and enter a player’s DuSMP display name or three-digit number. If several players share a name, use their number. Select a contact to read the fields they have published on their ID. Back opens the usual contact actions. **My ID** opens your own document.
+
+At Minecraft GUI scales 1 and 2, the handset keeps its 3× size wherever the window can fit it. Minecraft’s HUD keeps its selected scale.
 
 Install the matching DuCurrency 1.4.1, DuCommerce 1.1.0 and DuCard 1.0.1 jars
 alongside DuOS. DuCurrency's old balance overlay is removed; its coin appears

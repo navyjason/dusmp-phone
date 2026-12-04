@@ -135,5 +135,16 @@
   "dusmp_phone.app.voice": "Settings",
   "dusmp_phone.app.paybro": "Paybro",
   "dusmp_phone.app.hats": "Hats",
-  "dusmp_phone.app.id": "ID"
+  "dusmp_phone.app.id": "ID",
+  "dusmp_phone.id_colours": "Card colours",
+  "dusmp_phone.id_base": "Base colour",
+  "dusmp_phone.id_trim": "Accent",
+  "dusmp_phone.id_show_nearby": "Show your ID to a nearby player",
+  "dusmp_phone.id_aim": "Face a player within five blocks to show your ID.",
+  "dusmp_phone.id_wait": "Please wait a moment.",
+  "dusmp_phone.id_public_unavailable": "No public ID is available.",
+  "dusmp_phone.id_view_offer": "View ID",
+  "dusmp_phone.id_offered": "%s is showing you their card. %s",
+  "dusmp_phone.id_shown": "Your public ID was shown.",
+  "dusmp_phone.id_expired": "Ask the holder to show their ID again."
 }

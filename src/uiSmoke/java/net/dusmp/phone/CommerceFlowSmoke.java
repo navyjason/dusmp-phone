@@ -137,7 +137,7 @@ final class CommerceFlowSmoke {
                 case 9->{ready(has(mc,"Ver extrato"));expected-=400;verifyBalance(mc);shot(mc,"purchase-receipt");press(mc,"Extrato");}
                 case 10->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"purchases-statement");mc.options.guiScale().set(4);mc.resizeDisplay();}
                 case 11->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"statement-scale4");press(mc,"Perfil / ID");}
-                case 12->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"profile-scale4");press(mc,"Fechar");}
+                case 12->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"profile-scale4");press(mc,PhoneI18n.tr("gui.back"));press(mc,PhoneI18n.tr("gui.back"));}
                 case 13->{ready(mc.screen instanceof PhoneScreen);press(mc,"Paybro");}
                 case 14->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroAccount(mc);}
                 case 15->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"home-scale4");mc.options.guiScale().set(3);mc.resizeDisplay();mc.setScreen(null);openShop(mc,false);}

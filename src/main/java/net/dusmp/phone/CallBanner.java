@@ -14,7 +14,7 @@ final class CallBanner {
         return outerHeight(height,window.getHeight(),window.getGuiScale());
     }
     static int outerHeight(int guiHeight,int pixels,double guiScale){
-        // Design against the same physical display at 4x, then respect the player's smaller GUI scale.
+        // Design against the same physical display at 4x, the handset viewport supplies at least 3x when it fits.
         int reference=Math.clamp((pixels+3)/4-48,192,360);
         int target=guiScale>4?Math.max(192,(int)Math.round(reference*4/guiScale)):reference;
         return Math.min(guiHeight-48,target);

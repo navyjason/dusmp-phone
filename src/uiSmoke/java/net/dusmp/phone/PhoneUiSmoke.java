@@ -160,6 +160,96 @@ public final class PhoneUiSmoke {
         if(PhoneWindow.x(screen.width,CallBanner.phoneWidth(screen.width,screen.height))!=themeX
                 || CallBanner.contentY(screen.height)!=themeY)throw new AssertionError("App changed position");
     }
+    private static void idStyle(Minecraft mc,int step)throws Exception{
+        if(step==0){
+            var original=com.google.gson.JsonParser.parseString("""
+                {"uuid":"00000000-0000-0000-0000-000000000999","complete":true,
+                "fields":{"name":"Unpublished draft","biography":"Sensitive private biography"},
+                "published":{"name":"Alex Vale","nationality":"NL","biography":"Sensitive published biography"},
+                "publishedVisible":["name","nationality"]}
+                """).getAsJsonObject();
+            var publicFields=IdentityPublications.publicFields(original);
+            if(!publicFields.get("name").getAsString().equals("Alex Vale") || publicFields.size()!=2)
+                throw new AssertionError("Wrong published field projection");
+            original.addProperty("complete",false);
+            if(IdentityPublications.publicFields(original)!=null)throw new AssertionError("Incomplete card remained public");
+            var constructor=IdentityScreen.class.getDeclaredConstructor(Screen.class,String.class,String.class,boolean.class);
+            constructor.setAccessible(true);
+            var card=constructor.newInstance(mc.screen,"","Lojista",true);
+            mc.setScreen(card);resizePaybro(mc,1280,720,3);
+            DuOsTheme.apply(PhoneTint.MIDNIGHT,PhoneTint.SKY);
+            var record=new com.google.gson.JsonObject();
+            record.addProperty("uuid",original.get("uuid").getAsString());record.add("fields",publicFields);
+            var response=new com.google.gson.JsonObject();response.addProperty("complete",true);response.add("profile",record);
+            response.addProperty("primary","MINT");response.addProperty("accent","PINE");
+            var accept=IdentityScreen.class.getDeclaredMethod("accept",com.google.gson.JsonObject.class);accept.setAccessible(true);accept.invoke(card,response);
+        }else if(step==1){
+            screenshot(mc,"identity-card");verifyLayout(mc);
+            widgets(mc,net.minecraft.client.gui.components.Button.class).stream().filter(b->b.getMessage().getString().equals(PhoneI18n.tr("dusmp_phone.id_colours"))).findFirst().orElseThrow().onPress();
+        }else if(step==2){
+            for(var tint:PhoneTint.values())if(widgets(mc,net.minecraft.client.gui.components.Button.class).stream().noneMatch(b->b.getMessage().getString().equals(tint.label)))throw new AssertionError("Missing card tint "+tint);
+            screenshot(mc,"identity-swatches");verifyLayout(mc);
+            widgets(mc,net.minecraft.client.gui.components.Button.class).stream().filter(b->b.getMessage().getString().equals(PhoneI18n.tr("dusmp_phone.details"))).findFirst().orElseThrow().onPress();
+        }else{
+            screenshot(mc,"identity-details");verifyLayout(mc);
+            Files.writeString(mc.gameDirectory.toPath().resolve("id-style-check.txt"),"PASS: card, published fields, incomplete card, 20 DuOS swatches, details, widget hitboxes");
+        }
+    }
+    private static void styledWallet(Minecraft mc,int stage)throws Exception{
+        if(stage==0){
+            var constructor=PaybroScreen.class.getDeclaredConstructor(Screen.class);
+            constructor.setAccessible(true);
+            var wallet=constructor.newInstance(mc.screen);
+            var profile=new com.google.gson.JsonObject();
+            profile.addProperty("balanceCents",18000L);
+            profile.addProperty("name","Mira");
+            var account=PaybroScreen.class.getDeclaredField("account");
+            account.setAccessible(true);account.set(wallet,profile);
+            var page=PaybroScreen.class.getDeclaredField("page");
+            page.setAccessible(true);
+            for(var option:page.getType().getEnumConstants())if(option.toString().equals("HOME"))page.set(wallet,option);
+            mc.setScreen(wallet);
+            resizePaybro(mc,1280,720,1);
+            DuOsTheme.apply(PhoneTint.MIDNIGHT,PhoneTint.MINT);
+            return;
+        }
+        var wallet=(PaybroScreen)mc.screen;
+        if(stage==1){
+            if(mc.getWindow().getGuiScale()!=1)throw new AssertionError("Expected 1x GUI");
+            screenshot(mc,"paybro-midnight");
+            var offers=new com.google.gson.JsonArray();
+            for(int i=1;i<=16;i++){
+                var offer=new com.google.gson.JsonObject();
+                offer.addProperty("itemId","minecraft:emerald");
+                offer.addProperty("itemName","Shop "+i);offer.addProperty("customName",true);
+                offer.addProperty("ownerName","Mira");offer.addProperty("priceCents",i*100);offer.addProperty("stock",8);
+                offers.add(offer);
+            }
+            var shops=PaybroScreen.class.getDeclaredField("shops");
+            shops.setAccessible(true);shops.set(wallet,offers);
+            var page=PaybroScreen.class.getDeclaredField("page");
+            page.setAccessible(true);
+            for(var option:page.getType().getEnumConstants())if(option.toString().equals("SHOPS"))page.set(wallet,option);
+            mc.setScreen(wallet);
+        }else if(stage==2){
+            var first=button(mc,PhoneI18n.tr("dusmp_phone.buy_item","Shop 1"));
+            if(hasButton(mc,PhoneI18n.tr("dusmp_phone.shops_refresh")))throw new AssertionError("Unexpected shop refresh");
+            if(wallet.mouseScrolled(0,0,0,-12))throw new AssertionError("Scrolled outside shop viewport");
+            if(!wallet.mouseScrolled(first.getX()+3,first.getY()+3,0,-80))throw new AssertionError("Wheel did not reach shop list");
+        }else{
+            var last=button(mc,PhoneI18n.tr("dusmp_phone.buy_item","Shop 16"));
+            if(hasButton(mc,PhoneI18n.tr("dusmp_phone.buy_item","Shop 1")))throw new AssertionError("First shop still active at bottom");
+            screenshot(mc,"paybro-shops-scrolled");
+            if(!wallet.mouseClicked(last.getX()+3,last.getY()+last.getHeight()/2,0))throw new AssertionError("Scrolled shop click missed");
+            var selected=PaybroScreen.class.getDeclaredField("selectedShop");
+            selected.setAccessible(true);
+            var offer=(com.google.gson.JsonObject)selected.get(wallet);
+            if(!"Shop 16".equals(PhoneI18n.itemName(offer)))throw new AssertionError("Wrong offer after scroll");
+            Files.writeString(mc.gameDirectory.toPath().resolve("paybro-style-check.txt"),
+                    "PASS: dark palette balance card, 16 shops, smooth scroll to last row, bounded pointer input, correct offer on click.");
+        }
+    }
+
     private static void checkPaybroNameEntry(Minecraft mc)throws Exception{
         var constructor=PaybroScreen.class.getDeclaredConstructor(Screen.class);
         constructor.setAccessible(true);
@@ -309,9 +399,9 @@ public final class PhoneUiSmoke {
                 if(four!=222 || CallBanner.outerHeight(540,1080,2)!=four || CallBanner.outerHeight(1080,1080,1)!=four)
                     throw new AssertionError("Handset must retain the 4x reference layout at smaller scales");
                 press(mc,"Contacts");press(mc,"Add contact");
-                type(mc,Files.readString(mc.gameDirectory.toPath().resolve("smoke-peer-number.txt")).strip()+" Mira");}
+                type(mc,Files.readString(mc.gameDirectory.toPath().resolve("smoke-peer-number.txt")).strip());}
             case 4->{waitFor(!rows.isEmpty());rows.getFirst().onPress();}
-            case 5->{var message=button(mc,"Message");var dial=button(mc,"Call");var edit=button(mc,"Edit nickname");
+            case 5->{waitFor(mc.screen instanceof IdentityScreen);mc.screen.onClose();var message=button(mc,"Message");var dial=button(mc,"Call");var edit=button(mc,"Edit nickname");
                 if(message.getWidth()<85 || message.getHeight()<18 || message.getBottom()>dial.getY() || dial.getBottom()>edit.getY())
                     throw new AssertionError("Contact actions overlap or are too small");
                 screenshot(mc,"contact-actions");press(mc,"Home");press(mc,"DuSocial");press(mc,"New group");type(mc,"Sailing");}
@@ -541,12 +631,13 @@ public final class PhoneUiSmoke {
                 press(mc,"DuSocial");button(mc,"New chat");press(mc,"Home");
                 press(mc,"Contacts");press(mc,"Add contact");
                 number=Files.readString(mc.gameDirectory.toPath().resolve("smoke-peer-number.txt")).strip();
-                type(mc,number+" Mira");
+                type(mc,"Mira");
             }
             case 4 -> {
                 var rows=widgets(mc,DuOsEntry.class);
                 waitFor(rows.stream().anyMatch(row->row.getMessage().getString().contains("Mira")));
                 rows.stream().filter(row->row.getMessage().getString().contains("Mira")).findFirst().orElseThrow().onPress();
+                waitFor(mc.screen instanceof IdentityScreen);mc.screen.onClose();
                 press(mc,"Edit nickname");
                 var name=widgets(mc,EditBox.class).getFirst();
                 if(!name.getValue().equals("Mira"))throw new IllegalStateException("Nickname field includes other contact data");
@@ -558,7 +649,7 @@ public final class PhoneUiSmoke {
                 waitFor(rows.stream().anyMatch(row->row.getMessage().getString().contains("123 Harbor Ranger")));
                 var contact=rows.stream().filter(row->row.getMessage().getString().contains("123 Harbor Ranger")).findFirst().orElseThrow();
                 if(!contact.getMessage().getString().startsWith(number+" "))throw new IllegalStateException("Contact number changed");
-                contact.onPress();press(mc,"Edit nickname");
+                contact.onPress();waitFor(mc.screen instanceof IdentityScreen);mc.screen.onClose();press(mc,"Edit nickname");
                 if(!widgets(mc,EditBox.class).getFirst().getValue().equals("123 Harbor Ranger"))throw new IllegalStateException("Edited nickname failed to round-trip");
                 press(mc,"Home");press(mc,"Settings");press(mc,"Phone appearance");
                 originalPrimary=PhonePreferences.PRIMARY.get();originalAccent=PhonePreferences.ACCENT.get();
@@ -707,6 +798,23 @@ public final class PhoneUiSmoke {
         var mc=Minecraft.getInstance();
         if(step<0 || delay-->0 || mc.getOverlay()!=null)return;
         try {
+            if(System.getenv("DUOS_ID_STYLE")!=null){
+                if(mc.screen==null)return;
+                idStyle(mc,step);
+                if(step++==3){step=-1;mc.stop();}else delay=12;
+                return;
+            }
+            if(System.getenv("DUOS_SCALE_FLOOR")!=null){
+                if(mc.screen==null)return;
+                HandsetScaleSmoke.run(mc,step);
+                step++;delay=7;return;
+            }
+            if(System.getenv("DUOS_PAYBRO_STYLE_CHECK")!=null){
+                if(mc.screen==null)return;
+                styledWallet(mc,step);
+                if(step++==3){step=-1;mc.stop();}else delay=20;
+                return;
+            }
             if(System.getenv("DUOS_PAYBRO_NAME_CHECK")!=null){
                 if(mc.screen==null)return;
                 checkPaybroNameEntry(mc);step=-1;mc.stop();return;
@@ -1170,11 +1278,13 @@ public final class PhoneUiSmoke {
                 }
                 case 77 -> {
                     waitFor(hasButton(mc,"Add contact"));press(mc,"Add contact");
-                    type(mc,Files.readString(mc.gameDirectory.toPath().resolve("smoke-peer-number.txt")).trim()+" Harbor pilot");
+                    widgets(mc,EditBox.class).get(1).setValue("Harbor pilot");
+                    type(mc,Files.readString(mc.gameDirectory.toPath().resolve("smoke-peer-number.txt")).trim());
                 }
                 case 78 -> {
                     waitFor(!widgets(mc,DuOsEntry.class).isEmpty());verifyLayout(mc);screenshot(mc,"contacts");
-                    press(mc,widgets(mc,DuOsEntry.class).getFirst().getMessage().getString());button(mc,"Call");press(mc,"Message");
+                    press(mc,widgets(mc,DuOsEntry.class).getFirst().getMessage().getString());
+                    waitFor(mc.screen instanceof IdentityScreen);mc.screen.onClose();button(mc,"Call");press(mc,"Message");
                 }
                 case 79 -> {waitFor(hasButton(mc,"Mic"));press(mc,"Home");press(mc,"Settings");}
                 case 80 -> {
@@ -1468,9 +1578,9 @@ public final class PhoneUiSmoke {
                 waitFor(Handset.idle() && hasButton(mc,PhoneI18n.tr("dusmp_phone.transfer")));
                 verifyPaybroAccount(mc);verifyPaybroLayout(mc);screenshot(mc,"paybro-wallet");press(mc,PhoneI18n.tr("dusmp_phone.profile_id"));
             }
-            case 5->{press(mc,PhoneI18n.tr("dusmp_phone.profile_refresh"));}
+            case 5->{press(mc,PhoneI18n.tr("dusmp_phone.account_copy"));}
             case 6->{
-                waitFor(Handset.idle());button(mc,PhoneI18n.tr("dusmp_phone.profile_refresh"));verifyPaybroAccount(mc);
+                waitFor(Handset.idle());button(mc,PhoneI18n.tr("dusmp_phone.account_copy"));verifyPaybroAccount(mc);
                 verifyPaybroLayout(mc);screenshot(mc,"paybro-profile");press(mc,PhoneI18n.tr("dusmp_phone.home"));press(mc,PhoneI18n.tr("dusmp_phone.transfer"));
             }
             case 7->{
@@ -1504,7 +1614,7 @@ public final class PhoneUiSmoke {
             case 20->{
                 waitFor(Handset.idle() && hasButton(mc,PhoneI18n.tr("dusmp_phone.transfer")));verifyPaybroAccount(mc);verifyPaybroLayout(mc);
                 Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),
-                    "PASS Paybro: direct access to the active player’s DuCurrency profile and balance, refresh, reopen, transfer validation/review and retained draft. All controls inside handset glass, no overlapping hitboxes, at 1920x1080 scale 3 and 1280x720 scales 2/4. Captured wallet, transfer, review, statement and profile screens, including long-value stress case. No money transferred.");
+                    "PASS Paybro: direct access to the active player’s DuCurrency profile and balance, copying the account number, reopen, transfer validation/review and retained draft. All controls inside handset glass, no overlapping hitboxes, at 1920x1080 scale 3 and 1280x720 scales 2/4. Captured wallet, transfer, review, statement and profile screens, including long-value stress case. No money transferred.");
                 step=-1;mc.stop();
             }
             default->throw new IllegalStateException("Unexpected Paybro wallet step "+step);
