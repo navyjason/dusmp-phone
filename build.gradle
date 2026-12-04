@@ -201,8 +201,8 @@ if (providers.gradleProperty('phoneUiSmoke').isPresent()) {
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
     neoForge.mods.dusmp_phone.sourceSet(sourceSets.uiSmoke)
-    if (providers.gradleProperty('paybroLoginCheck').isPresent()) {
-        neoForge.runs.client.gameDirectory = layout.buildDirectory.dir('paybro-login-check').get().asFile
+    if (providers.gradleProperty('paybroWalletCheck').isPresent()) {
+        neoForge.runs.client.gameDirectory = layout.buildDirectory.dir('paybro-wallet-check').get().asFile
     }
     if (providers.gradleProperty('hatsLayoutCheck').isPresent()) {
         neoForge.runs.client.gameDirectory = layout.buildDirectory.dir('hats-layout-check').get().asFile

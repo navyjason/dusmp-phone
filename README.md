@@ -6,7 +6,7 @@ Press **0** and right-click to open the phone. **DuSocial** handles DMs, groups,
 
 ## Build
 
-DuOS 1.11.0 shares Paybro across Islands and Adventure. Players can use their Discord display name on DuSMP or their three-digit phone number to receive a payment. Both servers use one balance and payment history per player. Paybro also shows nearby DuCommerce offers. The ID app displays the player's own DuCard.
+In DuOS 1.11.1, opening Paybro takes you directly to your wallet on Islands and Adventure. Players can use their Discord display name on DuSMP or their three-digit phone number to receive a payment. Both servers use one balance and payment history per player. Paybro also shows nearby DuCommerce offers. The ID app displays the player's own DuCard.
 
 Install DuCurrency 1.4.1, DuCommerce 1.1.0 and DuCard 1.0.1 on the client and server for these integrations. Operators must configure the shared bank and the matching Network Service before opening Paybro. [Operator guide](release/server.md)
 

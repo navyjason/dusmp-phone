@@ -2,7 +2,7 @@
 
 ## Paybro, shops and digital ID
 
-Your Paybro password, phone number, balance and activity work on both Islands and Adventure. To send money, enter the recipient's DuSMP Discord display name or three-digit phone number. Players can receive payments while offline. Check the name, number and amount on the review screen before confirming. If two people share the same name, use the number printed on the recipient's phone. Players without a linked display name appear under their Minecraft name.
+Open Paybro to see your wallet. Your phone number, balance and activity are shared across Islands and Adventure. To send money, enter the recipient's DuSMP Discord display name or three-digit phone number. Players can receive payments while offline. Check the name, number and amount on the review screen before confirming. If two people share the same name, use the number printed on the recipient's phone. Players without a linked display name appear under their Minecraft name.
 
 Activity includes transfers and shop purchases with copyable receipts. **Shops** lists sales displays and shelves within eight blocks of your current location.
 

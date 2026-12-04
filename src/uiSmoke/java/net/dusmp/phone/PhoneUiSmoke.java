@@ -716,7 +716,7 @@ public final class PhoneUiSmoke {
                 hatsLayout(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
             }
             if(step>=3 && System.getenv("DUOS_PAYBRO_CHECK")!=null){
-                paybroLogin(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
+                paybroWallet(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
             }
             if(step==1 && System.getenv("DUOS_CALL_HUD_CHECK")!=null){CallVisualSmoke.tick(mc);return;}
             if(step==1 && System.getenv("DUOS_GRIP_CHECK")!=null){GripSettingsSmoke.tick(mc);return;}
@@ -1458,87 +1458,56 @@ public final class PhoneUiSmoke {
             rects.add(new int[]{widget.getX(),upper,widget.getRight(),bottom});labels.add(widget.getMessage().getString());
         }
     }
-    /** Uses a separate game directory: no player password or existing save is changed. */
-    private void paybroLogin(Minecraft mc)throws Exception{
+    private void paybroWallet(Minecraft mc)throws Exception{
         switch(step){
             case 3->{
                 waitFor(mc.screen instanceof PhoneScreen);
-                PhonePreferences.PAYBRO_PASSWORD_HASH.set("");PhonePreferences.SPEC.save();
                 PaybroScreen.open(mc.screen);
             }
             case 4->{
-                button(mc,"Entrar");verifyPaybroLayout(mc);screenshot(mc,"paybro-login");
-                widgets(mc,EditBox.class).getFirst().setValue("paybro-smoke-pass");
-                press(mc,"Entrar");press(mc,"Entrar");
+                waitFor(Handset.idle() && hasButton(mc,PhoneI18n.tr("dusmp_phone.transfer")));
+                verifyPaybroAccount(mc);verifyPaybroLayout(mc);screenshot(mc,"paybro-wallet");press(mc,PhoneI18n.tr("dusmp_phone.profile_id"));
             }
-            case 5->{
-                waitFor(Handset.idle() && hasButton(mc,"Transferir"));
-                verifyPaybroAccount(mc);verifyPaybroLayout(mc);screenshot(mc,"paybro-first-login");
-                PaybroScreen.open(null);
-            }
+            case 5->{press(mc,PhoneI18n.tr("dusmp_phone.profile_refresh"));}
             case 6->{
-                button(mc,"Entrar");
-                waitFor(Handset.idle());
-                verifyReturningPaybroLogin(mc);
-                widgets(mc,EditBox.class).getFirst().setValue("wrong-paybro-password");
-                press(mc,"Entrar");
+                waitFor(Handset.idle());button(mc,PhoneI18n.tr("dusmp_phone.profile_refresh"));verifyPaybroAccount(mc);
+                verifyPaybroLayout(mc);screenshot(mc,"paybro-profile");press(mc,PhoneI18n.tr("dusmp_phone.home"));press(mc,PhoneI18n.tr("dusmp_phone.transfer"));
             }
             case 7->{
-                button(mc,"Entrar");
-                var field=PaybroScreen.class.getDeclaredField("status");field.setAccessible(true);
-                if(!"Senha do Paybro incorreta".equals(field.get(mc.screen)) || hasButton(mc,"Transferir"))
-                    throw new IllegalStateException("Wrong password was not rejected");
-                widgets(mc,EditBox.class).getFirst().setValue("paybro-smoke-pass");
-                mc.screen.keyPressed(GLFW.GLFW_KEY_ENTER,0,0);
-            }
-            case 8->{
-                waitFor(Handset.idle() && hasButton(mc,"Transferir"));
-                verifyPaybroAccount(mc);verifyPaybroLayout(mc);screenshot(mc,"paybro-login-success");press(mc,"Perfil / ID");
-            }
-            case 9->{press(mc,"Atualizar perfil");}
-            case 10->{
-                waitFor(Handset.idle());button(mc,"Atualizar perfil");verifyPaybroAccount(mc);
-                verifyPaybroLayout(mc);screenshot(mc,"paybro-profile");press(mc,"Início");press(mc,"Transferir");
-            }
-            case 11->{
-                verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer");press(mc,"Continuar");
+                verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer");press(mc,PhoneI18n.tr("dusmp_phone.continue"));
                 // An offline known recipient is enough to review; no money is sent in this tour.
                 var fields=widgets(mc,EditBox.class);fields.get(0).setValue("Lojista");fields.get(1).setValue("123456789");
-                press(mc,"Continuar");
+                press(mc,PhoneI18n.tr("dusmp_phone.continue"));
             }
-            case 12->{waitFor(hasButton(mc,"Confirmar envio"));verifyPaybroLayout(mc);screenshot(mc,"paybro-review");press(mc,"Editar");}
-            case 13->{
+            case 8->{waitFor(hasButton(mc,PhoneI18n.tr("dusmp_phone.send_confirm")));verifyPaybroLayout(mc);screenshot(mc,"paybro-review");press(mc,PhoneI18n.tr("dusmp_phone.edit"));}
+            case 9->{
                 var fields=widgets(mc,EditBox.class);
                 if(!fields.get(0).getValue().equals("Lojista") || !fields.get(1).getValue().equals("123456789"))
                     throw new IllegalStateException("Review lost the transfer draft");
                 resizePaybro(mc,1280,720,2);
             }
-            case 14->{verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer-compact");press(mc,"Continuar");}
-            case 15->{waitFor(hasButton(mc,"Confirmar envio"));verifyPaybroLayout(mc);screenshot(mc,"paybro-review-compact");press(mc,"Extrato");}
-            case 16->{verifyPaybroLayout(mc);screenshot(mc,"paybro-statement");resizePaybro(mc,1280,720,4);}
-            case 17->{verifyPaybroLayout(mc);screenshot(mc,"paybro-statement-scale4");press(mc,"Início");}
-            case 18->{
+            case 10->{verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer-compact");press(mc,PhoneI18n.tr("dusmp_phone.continue"));}
+            case 11->{waitFor(hasButton(mc,PhoneI18n.tr("dusmp_phone.send_confirm")));verifyPaybroLayout(mc);screenshot(mc,"paybro-review-compact");press(mc,PhoneI18n.tr("dusmp_phone.statement"));}
+            case 12->{verifyPaybroLayout(mc);screenshot(mc,"paybro-statement");resizePaybro(mc,1280,720,4);}
+            case 13->{verifyPaybroLayout(mc);screenshot(mc,"paybro-statement-scale4");press(mc,PhoneI18n.tr("dusmp_phone.home"));}
+            case 14->{
                 verifyPaybroLayout(mc);screenshot(mc,"paybro-home-scale4");
                 var field=PaybroScreen.class.getDeclaredField("account");field.setAccessible(true);
                 var profile=(com.google.gson.JsonObject)field.get(mc.screen);
                 profile.addProperty("name","Long_Player_Name");profile.addProperty("balanceCents",Long.MAX_VALUE);
             }
-            case 19->{verifyPaybroLayout(mc);screenshot(mc,"paybro-long-values-scale4");press(mc,"Transferir");}
-            case 20->{verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer-scale4");press(mc,"Continuar");}
-            case 21->{waitFor(hasButton(mc,"Confirmar envio"));verifyPaybroLayout(mc);screenshot(mc,"paybro-review-scale4");press(mc,"Perfil / ID");}
-            case 22->{verifyPaybroLayout(mc);screenshot(mc,"paybro-profile-scale4");press(mc,"Sair");}
-            case 23->{verifyPaybroLayout(mc);screenshot(mc,"paybro-login-scale4");resizePaybro(mc,1920,1080,3);}
-            case 24->{
-                verifyPaybroLayout(mc);screenshot(mc,"paybro-sign-in");
-                widgets(mc,EditBox.class).getFirst().setValue("paybro-smoke-pass");press(mc,"Entrar");
-            }
-            case 25->{
-                waitFor(Handset.idle() && hasButton(mc,"Transferir"));verifyPaybroAccount(mc);verifyPaybroLayout(mc);
+            case 15->{verifyPaybroLayout(mc);screenshot(mc,"paybro-long-values-scale4");press(mc,PhoneI18n.tr("dusmp_phone.transfer"));}
+            case 16->{verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer-scale4");press(mc,PhoneI18n.tr("dusmp_phone.continue"));}
+            case 17->{waitFor(hasButton(mc,PhoneI18n.tr("dusmp_phone.send_confirm")));verifyPaybroLayout(mc);screenshot(mc,"paybro-review-scale4");press(mc,PhoneI18n.tr("dusmp_phone.profile_id"));}
+            case 18->{verifyPaybroLayout(mc);screenshot(mc,"paybro-profile-scale4");PaybroScreen.open(null);}
+            case 19->{waitFor(hasButton(mc,PhoneI18n.tr("dusmp_phone.transfer")));resizePaybro(mc,1920,1080,3);}
+            case 20->{
+                waitFor(Handset.idle() && hasButton(mc,PhoneI18n.tr("dusmp_phone.transfer")));verifyPaybroAccount(mc);verifyPaybroLayout(mc);
                 Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),
-                    "PASS Paybro: first login, wrong/correct password, Enter/button, live DuCurrency profile/balance, refresh, logout/relogin, transfer validation/review and retained draft. All controls inside handset glass, no overlapping hitboxes, at 1920x1080 scale 3 and 1280x720 scales 2/4. Captured real login, wallet, transfer, review, statement and profile screens, including long-value stress case. No money transferred.");
+                    "PASS Paybro: direct access to the active player’s DuCurrency profile and balance, refresh, reopen, transfer validation/review and retained draft. All controls inside handset glass, no overlapping hitboxes, at 1920x1080 scale 3 and 1280x720 scales 2/4. Captured wallet, transfer, review, statement and profile screens, including long-value stress case. No money transferred.");
                 step=-1;mc.stop();
             }
-            default->throw new IllegalStateException("Unexpected Paybro login step "+step);
+            default->throw new IllegalStateException("Unexpected Paybro wallet step "+step);
         }
     }
     private static void resizePaybro(Minecraft mc,int width,int height,int scale){
@@ -1558,11 +1527,7 @@ public final class PhoneUiSmoke {
                 throw new IllegalStateException("Paybro control outside phone glass: "+widget.getMessage().getString());
         }
     }
-    static void verifyReturningPaybroLogin(Minecraft mc)throws Exception{
-        var field=PaybroScreen.class.getDeclaredField("needsPassword");field.setAccessible(true);
-        if(field.getBoolean(mc.screen))throw new IllegalStateException("Returning player was offered a new password");
-    }
-    private static void verifyPaybroAccount(Minecraft mc)throws Exception{
+    static void verifyPaybroAccount(Minecraft mc)throws Exception{
         var field=PaybroScreen.class.getDeclaredField("account");field.setAccessible(true);
         var profile=(com.google.gson.JsonObject)field.get(mc.screen);
         if(!mc.player.getStringUUID().equals(PhoneScreen.str(profile,"id"))

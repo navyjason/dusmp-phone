@@ -9,9 +9,6 @@ final class PhonePreferences {
     static final ModConfigSpec.BooleanValue EFFECTS=builder.comment("Play sent-message and call activity sounds.").define("phoneEffects",true);
     static final ModConfigSpec.ConfigValue<String> PRIMARY=builder.define("phonePrimary","BANANA");
     static final ModConfigSpec.ConfigValue<String> ACCENT=builder.define("phoneAccent","GOLD");
-    static final ModConfigSpec.ConfigValue<String> PAYBRO_PASSWORD_HASH=builder
-            .comment("Local Paybro password hash used by Paybro login.")
-            .define("paybroPasswordHash","");
     static final ModConfigSpec.EnumValue<PlayerPose> PLAYER_POSE=builder
             .comment("Pose of your player model on the phone home screen.")
             .defineEnum("homePlayerPose",PlayerPose.STAND);

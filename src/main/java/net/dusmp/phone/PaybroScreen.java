@@ -15,32 +15,30 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
-import net.minecraft.util.FormattedCharSequence;
 
 /** A wallet inside the handset glass. All layout coordinates use its content area. */
 final class PaybroScreen extends Screen implements PhoneWindow.Surface {
     private static final net.minecraft.resources.ResourceLocation COIN=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ducurrency","textures/gui/coin.png");
-    private enum Page { LOGIN, HOME, TRANSFER, REVIEW, STATEMENT, PROFILE, RECEIPT, SHOPS, SHOP_REVIEW }
+    private enum Page { OPENING, HOME, TRANSFER, REVIEW, STATEMENT, PROFILE, RECEIPT, SHOPS, SHOP_REVIEW }
     private static final int BACKGROUND=0xfff7f8fa,WHITE=0xffffffff,INK=0xff21232a,
             MUTED=0xff6d7078,LINE=0xffe4e6e9,YELLOW=0xffffce32,SOFT=0xfffff1b9,ERROR=0xffa92c35;
     private final Screen parent;
-    private Page page=Page.LOGIN;
+    private Page page=Page.OPENING;
     private int x,y,w,h;
     private float unit,uiWidth,uiHeight;
-    private EditBox recipient,amount,password;
-    private String recipientValue="",amountValue="",passwordValue="",status="";
+    private EditBox recipient,amount;
+    private String recipientValue="",amountValue="",status="";
     private JsonObject account=new JsonObject();
     private JsonArray transactions=new JsonArray(),recentTransactions=new JsonArray(),shops=new JsonArray();
     private JsonObject recipientProfile=new JsonObject(),receipt=new JsonObject(),selectedShop=new JsonObject();
     private int historyOffset,shopOffset,quantity=1;
-    private boolean historyHasMore,needsPassword;
+    private boolean historyHasMore;
     private UUID paymentId=UUID.randomUUID();
     private boolean loading;
     private int inFlight;
 
     private PaybroScreen(Screen parent){super(Component.literal("Paybro"));this.parent=parent;}
-    static void open(Screen parent){var screen=new PaybroScreen(parent);Handset.mc.setScreen(screen);screen.requestLoginStatus();}
+    static void open(Screen parent){var screen=new PaybroScreen(parent);Handset.mc.setScreen(screen);screen.requestProfile();}
 
     @Override protected void init(){
         w=CallBanner.phoneWidth(width,height);h=CallBanner.contentHeight(height);
@@ -48,10 +46,13 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         // Scale against the glass, including when the player chooses a larger GUI scale.
         unit=Math.min(1f,Math.min((w-10)/105f,(h-22)/157f));
         uiWidth=(w-10)/unit;uiHeight=(h-22)/unit;
-        recipient=null;amount=null;password=null;
+        recipient=null;amount=null;
         action(uiWidth-22,3,19,17,tr("dusmp_phone.close"),"×",false,()->minecraft.setScreen(parent));
         switch(page){
-            case LOGIN->loginControls();
+            case OPENING->{
+                if(!loading && !status.isEmpty())
+                    action(6,95,uiWidth-12,21,tr("dusmp_phone.retry"),true,this::requestProfile);
+            }
             case HOME->homeControls();
             case TRANSFER->transferControls();
             case REVIEW->reviewControls();
@@ -66,24 +67,9 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
                 float half=(uiWidth-16)/2;
                 action(6,navTop()-26,half,20,tr("dusmp_phone.profile_refresh"),tr("dusmp_phone.refresh"),false,this::requestProfile);
                 action(10+half,navTop()-26,half,20,tr("dusmp_phone.account_copy"),tr("dusmp_phone.copy"),false,()->{minecraft.keyboardHandler.setClipboard(PhoneScreen.str(account,"number"));status=tr("dusmp_phone.account_copied");});
-                action(uiWidth-43,26,37,14,tr("dusmp_phone.logout"),false,()->request("paybro_logout",new JsonObject(),r->{passwordValue="";show(Page.LOGIN);}));
             }
         }
-        if(page!=Page.LOGIN)navigation();
-    }
-    private void loginControls(){
-        password=field(6,84,uiWidth-12,21,tr("dusmp_phone.password"),tr("dusmp_phone.password"),32,passwordValue);
-        password.setFormatter((value,offset)->FormattedCharSequence.forward("*".repeat(value.length()),Style.EMPTY));
-        password.setResponder(value->passwordValue=value);
-        action(6,113,uiWidth-12,22,tr("dusmp_phone.login"),true,this::login);
-        setInitialFocus(password);
-    }
-    private void login(){
-        if(loading)return;
-        String value=passwordValue.trim();
-        if(value.length()<4){status=tr("dusmp_phone.password_short");return;}
-        var q=new JsonObject();q.addProperty("password",value);
-        request("paybro_login",q,result->{applyProfile(result);passwordValue="";show(Page.HOME);});
+        if(page!=Page.OPENING)navigation();
     }
     private float cardHeight(){return Math.clamp(44+(uiHeight-157)/3,44,68);}
     private float sendTop(){return 39+cardHeight()+6;}
@@ -141,10 +127,11 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
     }
     private void requestProfile(){
         request("paybro_profile",new JsonObject(),result->{
-            applyProfile(result);status="";rebuildWidgets();
+            applyProfile(result);
+            if(page==Page.OPENING)page=Page.HOME;
+            status="";rebuildWidgets();
         });
     }
-    private void requestLoginStatus(){request("paybro_status",new JsonObject(),result->{needsPassword=result.has("needsPassword") && result.get("needsPassword").getAsBoolean();status="";});}
     private void applyProfile(JsonObject result){account=result;if(result.has("transactions")){transactions=result.getAsJsonArray("transactions");recentTransactions=transactions;}}
     private void submitTransfer(){
         var q=new JsonObject();
@@ -159,13 +146,15 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         });
     }
     private void request(String action,JsonObject q,java.util.function.Consumer<JsonObject> done){
-        if(loading && (action.equals("paybro_transfer") || action.equals("paybro_shop_buy") || action.equals("paybro_login")))return;
-        inFlight++;loading=true;status=page==Page.LOGIN?tr("dusmp_phone.logging_in"):tr("dusmp_phone.loading");
+        if(loading && (action.equals("paybro_transfer") || action.equals("paybro_shop_buy")))return;
+        inFlight++;loading=true;status=tr("dusmp_phone.loading");
+        if(page==Page.OPENING)rebuildWidgets();
         Handset.request(action,q,result->{
             inFlight--;loading=inFlight>0;
             if(result.has("error")){
-                if(result.has("loginRequired")){passwordValue="";show(Page.LOGIN);}
-                status=message(PhoneScreen.str(result,"error"));return;
+                status=message(PhoneScreen.str(result,"error"));
+                if(page==Page.OPENING)rebuildWidgets();
+                return;
             }
             done.accept(result);
         });
@@ -223,7 +212,7 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         q.addProperty("count",quantity);q.addProperty("paymentId",paymentId.toString());
         request("paybro_shop_buy",q,r->{if(r.has("success") && r.get("success").getAsBoolean()){applyProfile(r);showReceipt(paymentId.toString());}});
     }
-    private long cents(){return account.has("balanceCents")?account.get("balanceCents").getAsLong():0L;}
+    private long cents(){return account.get("balanceCents").getAsLong();}
     private String money(long value){return PhoneI18n.money(value);}
     private int px(float left){return x+5+Math.round(left*unit);}
     private int py(float top){return y+5+Math.round(top*unit);}
@@ -239,10 +228,6 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         float fit=Math.min(scale,(float)Math.max(1,width)/Math.max(1,font.width(value)));
         g.pose().pushPose();g.pose().translate(left,top,0);g.pose().scale(fit,fit,1);
         g.drawString(font,value,0,0,color,false);g.pose().popPose();
-    }
-    private void centered(GuiGraphics g,String value,float top,float scale,int color){
-        float fit=Math.min(scale,(uiWidth-12)/Math.max(1,font.width(value)));
-        text(g,value,(uiWidth-font.width(value)*fit)/2,top,uiWidth-12,fit,color);
     }
     private void paragraph(GuiGraphics g,String value,float left,float top,float width,float available,float scale,int color){
         var lines=font.split(Component.literal(value),Math.max(1,(int)(width/scale)));
@@ -260,7 +245,9 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
             g.fill(x+5,y+5,x+w-5,y+h-17,BACKGROUND);
             box(g,6,4,14,14,YELLOW);text(g,"P",10,6,8,1.1f,INK);
             text(g,"Paybro",24,7,uiWidth-50,.95f,INK);
-            if(page==Page.LOGIN)renderLogin(g);
+            if(page==Page.OPENING){
+                paragraph(g,status,6,62,uiWidth-12,28,.8f,loading?MUTED:ERROR);
+            }
             else{
                 switch(page){
                     case HOME->renderHome(g);
@@ -278,12 +265,6 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
             }
             super.render(g,mx,my,dt);
         }finally{g.disableScissor();}
-    }
-    private void renderLogin(GuiGraphics g){
-        box(g,uiWidth/2-12,29,24,24,YELLOW);text(g,"P",uiWidth/2-6,32,14,1.7f,INK);
-        centered(g,tr("dusmp_phone.welcome"),60,1.0f,INK);
-        text(g,needsPassword?tr("dusmp_phone.password_create"):tr("dusmp_phone.paybro_password"),6,74,uiWidth-12,.7f,MUTED);
-        if(!status.isBlank())paragraph(g,status,6,140,uiWidth-12,uiHeight-144,.68f,loading?MUTED:ERROR);
     }
     private void renderHome(GuiGraphics g){
         text(g,tr("dusmp_phone.greeting",PhoneScreen.str(account,"name")),6,27,uiWidth-12,.8f,INK);
@@ -390,9 +371,6 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
                 super.renderWidget(g,mx,my,dt);
             }finally{g.pose().popPose();g.disableScissor();}
         }
-        @Override protected net.minecraft.network.chat.MutableComponent createNarrationMessage(){
-            return page==Page.LOGIN?Component.literal(tr("dusmp_phone.paybro_password")):super.createNarrationMessage();
-        }
     }
     private final class WalletButton extends Button{
         private final String caption;
@@ -442,7 +420,6 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
     @Override public void onClose(){if(page==Page.TRANSFER || page==Page.REVIEW)show(Page.HOME);else minecraft.setScreen(parent);}
     @Override public boolean keyPressed(int key,int scan,int mods){
         if(key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE){onClose();return true;}
-        if(page==Page.LOGIN && (key==org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER || key==org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER)){login();return true;}
         return super.keyPressed(key,scan,mods);
     }
 }

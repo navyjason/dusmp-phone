@@ -2,9 +2,9 @@
 
 ## Shared Paybro and identity
 
-Install the matching DuOS Network Service, then DuOS 1.11.0 and the official economy mods on both backends. Players also need the matching mod versions. [DuCurrency 1.4.1](https://github.com/arthoou/DuCurrency/releases) · [DuCommerce 1.1.0](https://github.com/arthoou/DuCommerce/releases) · [DuCard 1.0.1](https://github.com/arthoou/DuCard/releases)
+Install the matching DuOS Network Service, then DuOS 1.11.1 and the official economy mods on both backends. Players also need the matching mod versions. [DuCurrency 1.4.1](https://github.com/arthoou/DuCurrency/releases) · [DuCommerce 1.1.0](https://github.com/arthoou/DuCommerce/releases) · [DuCard 1.0.1](https://github.com/arthoou/DuCard/releases)
 
-Create a private MariaDB database for the currency ledger. Give each backend its own database user with SELECT, INSERT, UPDATE, DELETE and CREATE on that database. Put the connection details in `config/dusmp-paybro.properties` on each Minecraft server, accessible only to its service account. Set `backend` to `islands` or `adventure` as appropriate. The phone's existing Network Service credentials authenticate requests for Paybro passwords and the linked Discord name directory.
+Create a private MariaDB database for the currency ledger. Give each backend its own database user with SELECT, INSERT, UPDATE, DELETE and CREATE on that database. Put the connection details in `config/dusmp-paybro.properties` on each Minecraft server, accessible only to its service account. Set `backend` to `islands` or `adventure` as appropriate. The phone's existing Network Service credentials authenticate backend requests to the linked Discord name directory. Paybro uses the Minecraft player attached to the request to select the wallet.
 
 ```properties
 jdbcUrl=jdbc:mariadb://DB_HOST:3306/dusmp_paybro
@@ -13,7 +13,7 @@ password=BACKEND_DATABASE_PASSWORD
 backend=islands
 ```
 
-Back up both worlds, the Network Service state and the bank database before upgrading. At first startup both worlds register their previous Paybro credentials and currency data. Allow each backend to start once before testing a payment. Both sides subsequently read and update the same ledger. Shop blocks and their stock belong to their original world. Preserve the shared ledger on subsequent upgrades. Restoring an old world-local banking build after accepting new payments requires reconciling those payments first.
+Back up both worlds, the Network Service state and the bank database before upgrading. At first startup both worlds import their previous currency data. Allow each backend to start once before testing a payment. Both sides subsequently read and update the same ledger. Shop blocks and their stock belong to their original world. Preserve the shared ledger on subsequent upgrades. Restoring an old world-local banking build after accepting new payments requires reconciling those payments first.
 
 If a player has currency records in both old worlds, compare both backups and enter the agreed balance in `pb_bank_resolution(player,cents)`. The importer reports the UUID and retries every 15 seconds. If the same transaction ID has different contents in the two histories, reconcile those records before retrying. Keep `world/data/dusmp-paybro-shared` with its world. It records which database that world uses.
 

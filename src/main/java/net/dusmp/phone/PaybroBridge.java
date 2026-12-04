@@ -9,49 +9,28 @@ import net.minecraft.server.level.ServerPlayer;
 
 /** Banking and shop requests run on the server tick thread with the actual player as actor. */
 final class PaybroBridge {
-    private static final Map<ServerPlayer,Long> sessions=Backend.perEntity();
     record Directory(String revision, JsonObject names) {
         String name(UUID id) { return str(names,id.toString()); }
     }
     record Request(JsonObject body, Directory previous) {}
     private static Directory directory = new Directory("", new JsonObject());
     private PaybroBridge(){}
-    static void forget(ServerPlayer player){sessions.remove(player);}
-    static void clear(){sessions.clear();directory = new Directory("", new JsonObject());}
+    static void clear(){directory = new Directory("", new JsonObject());}
     private static String str(JsonObject body,String key){
         return body.has(key) && body.get(key).isJsonPrimitive()?body.get(key).getAsString():"";
     }
-    /** Only the enumerated fields cross the server credential boundary. */
-    static Request prepare(ServerPlayer player, JsonObject request) {
+    /** The backend supplies the actor from the connection; the handset specifies only the recipient. */
+    static Request prepare(JsonObject request) {
         String action = str(request,"action");
         var query = new JsonObject();
         switch (action) {
-            case "paybro_logout" -> {
-                forget(player);
-                query.addProperty("success", true);
-                return new Request(query, directory);
+            case "paybro_resolve", "paybro_transfer" -> {
+                query.addProperty("operation",action.equals("paybro_resolve") ? "resolve" : "transfer");
+                query.addProperty("recipientNumber",str(request,"recipientNumber"));
+                if (request.has("recipientId")) query.addProperty("recipientId",str(request,"recipientId"));
             }
-            case "paybro_status" -> query.addProperty("operation","status");
-            case "paybro_login" -> {
-                query.addProperty("operation","login");
-                query.addProperty("password",str(request,"password"));
-            }
-            default -> {
-                if (sessions.getOrDefault(player,0L) < System.currentTimeMillis()) {
-                    var error=failure("dusmp_phone.error.login_required");
-                    error.addProperty("loginRequired",true);
-                    return new Request(error, directory);
-                }
-                switch (action) {
-                    case "paybro_resolve", "paybro_transfer" -> {
-                        query.addProperty("operation",action.equals("paybro_resolve") ? "resolve" : "transfer");
-                        query.addProperty("recipientNumber",str(request,"recipientNumber"));
-                        if (request.has("recipientId")) query.addProperty("recipientId",str(request,"recipientId"));
-                    }
-                    case "paybro_profile", "paybro_history", "paybro_shops", "paybro_shop_buy" -> query.addProperty("operation","directory");
-                    default -> { return new Request(failure("dusmp_phone.error.action_unavailable"), directory); }
-                }
-            }
+            case "paybro_profile", "paybro_history", "paybro_shops", "paybro_shop_buy" -> query.addProperty("operation","directory");
+            default -> { return new Request(failure("dusmp_phone.error.action_unavailable"), directory); }
         }
         if (bank() == null) return new Request(failure("dusmp_phone.error.bank_unavailable"), directory);
         query.addProperty("revision", directory.revision());
@@ -59,7 +38,7 @@ final class PaybroBridge {
     }
 
     static JsonObject complete(ServerPlayer player, JsonObject request, Request prepared, JsonObject remote) {
-        if (remote.has("error") || remote.has("needsPassword")) return remote;
+        if (remote.has("error")) return remote;
         try {
             var names = prepared.previous();
             if (remote.has("labels")) {
@@ -69,11 +48,8 @@ final class PaybroBridge {
             String action = str(request,"action");
             if (!action.equals("paybro_resolve") && !names.revision().equals(str(remote,"revision")))
                 return failure("dusmp_phone.error.bank_unavailable");
-            if (action.equals("paybro_login") && !remote.get("authenticated").getAsBoolean())
-                return failure("dusmp_phone.error.login_required");
-            sessions.put(player,System.currentTimeMillis()+1_800_000);
             return switch(action){
-                case "paybro_login", "paybro_profile" -> profile(player,remote,names);
+                case "paybro_profile" -> profile(player,remote,names);
                 case "paybro_resolve" -> remote.getAsJsonObject("recipient");
                 case "paybro_transfer" -> transfer(player,request,remote,names);
                 case "paybro_history" -> history(player,Math.clamp(request.has("offset")?request.get("offset").getAsInt():0,0,1_000_000),3,names);
@@ -91,7 +67,7 @@ final class PaybroBridge {
         return (long)bank().getMethod("balance",MinecraftServer.class,UUID.class).invoke(null,player.server,player.getUUID());
     }
     private static JsonObject profile(ServerPlayer player,JsonObject remote,Directory names)throws ReflectiveOperationException{
-        var result=new JsonObject();result.addProperty("authenticated",true);result.addProperty("id",player.getStringUUID());
+        var result=new JsonObject();result.addProperty("id",player.getStringUUID());
         result.addProperty("name",str(remote,"name"));result.addProperty("number",str(remote,"number"));
         result.addProperty("balanceCents",balance(player));
         result.addProperty("commerceAvailable",find("com.arthou.ducommerce.api.CommercePaybroApi")!=null);

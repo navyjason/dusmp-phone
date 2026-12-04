@@ -34,10 +34,10 @@ final class CommerceFlowSmoke {
     private static String label(String value){
         if(value.equals("Comprar Diamond"))return PhoneI18n.tr("dusmp_phone.buy_item",Items.DIAMOND.getDescription().getString());
         String key=switch(value){
-            case "Entrar"->"login";case "Transferir"->"transfer";case "Continuar"->"continue";case "Confirmar envio"->"send_confirm";
+            case "Tentar novamente"->"retry";case "Transferir"->"transfer";case "Continuar"->"continue";case "Confirmar envio"->"send_confirm";
             case "Ver extrato"->"statement_open";case "Copiar comprovante"->"receipt_copy";case "Início"->"home";case "Lojas"->"shops";
             case "Aumentar"->"increase";case "Pagar"->"pay";case "Extrato"->"statement";case "Perfil / ID"->"profile_id";
-            case "Sair"->"logout";case "Documento"->"document";case "Dados"->"details";case "Copiar registro"->"registration_copy";case "Fechar"->"close";
+            case "Documento"->"document";case "Dados"->"details";case "Copiar registro"->"registration_copy";case "Fechar"->"close";
             default->null;
         };return key==null?value:PhoneI18n.tr("dusmp_phone."+key);
     }
@@ -84,7 +84,9 @@ final class CommerceFlowSmoke {
         call(data,"setBalance",new Class[]{UUID.class,long.class},buyerId,20_000L);
         call(data,"setBalance",new Class[]{UUID.class,long.class},SELLER,500L);
         var q=new JsonObject();q.addProperty("action","paybro_profile");
-        check(PaybroBridge.prepare(p,q).body().has("loginRequired"),"Unauthenticated profile accepted");
+        q.addProperty("actor",SELLER.toString());
+        var directoryQuery=PaybroBridge.prepare(q).body();
+        check("directory".equals(directoryQuery.get("operation").getAsString()) && !directoryQuery.has("actor"),"Client chose its own wallet owner");
         var legacy=new CompoundTag();var entries=new ListTag();var row=new CompoundTag();row.putUUID("player",buyerId);row.putLong("cents",12300);entries.add(row);legacy.put("balances",entries);
         var load=data.getClass().getDeclaredMethod("load",CompoundTag.class,HolderLookup.Provider.class);load.setAccessible(true);
         check((long)call(load.invoke(null,legacy,server.registryAccess()),"getBalance",new Class[]{UUID.class},buyerId)==12300,"Legacy balances changed");
@@ -124,8 +126,8 @@ final class CommerceFlowSmoke {
         try{
             switch(stage){
                 case 0->{ready(mc.screen instanceof PhoneScreen && mc.player!=null);var id=mc.player.getUUID();mc.getSingleplayerServer().submit(()->{try{seed(mc.getSingleplayerServer(),id);}catch(Exception e){throw new RuntimeException(e);}}).join();press(mc,"Paybro");}
-                case 1->{ready(has(mc,"Entrar"));var loading=PaybroScreen.class.getDeclaredField("loading");loading.setAccessible(true);ready(!loading.getBoolean(mc.screen));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"login");widgets(mc,EditBox.class).getFirst().setValue("PaybroTest48");press(mc,"Entrar");}
-                case 2->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"home");press(mc,"Transferir");}
+                case 1->{ready(has(mc,"Tentar novamente"));check(!has(mc,"Transferir"),"Payments enabled without wallet data");PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"unavailable");press(mc,"Tentar novamente");}
+                case 2->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroLayout(mc);PhoneUiSmoke.verifyPaybroAccount(mc);shot(mc,"home");press(mc,"Transferir");}
                 case 3->{var fields=widgets(mc,EditBox.class);fields.get(0).setValue("Lojista");fields.get(1).setValue("5");press(mc,"Continuar");}
                 case 4->{ready(has(mc,"Confirmar envio"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"transfer-review");press(mc,"Confirmar envio");press(mc,"Confirmar envio");}
                 case 5->{ready(has(mc,"Ver extrato"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"receipt");expected-=500;verifyBalance(mc);press(mc,"Copiar comprovante");check(mc.keyboardHandler.getClipboard().contains(PhoneI18n.money(500)) && mc.keyboardHandler.getClipboard().contains("Lojista"),"Receipt missing amount or Discord name");press(mc,"Ver extrato");}
@@ -135,9 +137,9 @@ final class CommerceFlowSmoke {
                 case 9->{ready(has(mc,"Ver extrato"));expected-=400;verifyBalance(mc);shot(mc,"purchase-receipt");press(mc,"Extrato");}
                 case 10->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"purchases-statement");mc.options.guiScale().set(4);mc.resizeDisplay();}
                 case 11->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"statement-scale4");press(mc,"Perfil / ID");}
-                case 12->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"profile-scale4");press(mc,"Sair");}
-                case 13->{ready(has(mc,"Entrar"));widgets(mc,EditBox.class).getFirst().setValue("wrong");press(mc,"Entrar");}
-                case 14->{ready(has(mc,"Entrar"));var loading=PaybroScreen.class.getDeclaredField("loading");loading.setAccessible(true);ready(!loading.getBoolean(mc.screen));check(!has(mc,"Transferir"),"Wrong password accepted");widgets(mc,EditBox.class).getFirst().setValue("PaybroTest48");press(mc,"Entrar");}
+                case 12->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"profile-scale4");press(mc,"Fechar");}
+                case 13->{ready(mc.screen instanceof PhoneScreen);press(mc,"Paybro");}
+                case 14->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroAccount(mc);}
                 case 15->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"home-scale4");mc.options.guiScale().set(3);mc.resizeDisplay();mc.setScreen(null);openShop(mc,false);}
                 case 16->{ready(mc.screen!=null && mc.screen.getClass().getSimpleName().equals("VendingBoxScreen"));var nativeOwner=mc.screen.getClass().getDeclaredField("ownerName");nativeOwner.setAccessible(true);ready("Lojista".equals(nativeOwner.get(mc.screen)));shot(mc,"native-shop");String label=has(mc,"Buy")?"Buy":"Comprar";press(mc,label);check(!widgets(mc,AbstractButton.class).stream().filter(b->b.getMessage().getString().equals(label)).findFirst().orElseThrow().active,"Native buy remained clickable");}
                 case 17->{ready(mc.player.getInventory().countItem(Items.DIAMOND)==5);expected-=200;verifyBalance(mc);mc.setScreen(null);openShop(mc,true);delay=12;}
@@ -149,13 +151,13 @@ final class CommerceFlowSmoke {
                 case 23->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"digital-id-data");mc.screen.mouseScrolled(0,0,0,-40);}
                 case 24->{shot(mc,"digital-id-scroll");press(mc,"Copiar registro");check(mc.keyboardHandler.getClipboard().equals(mc.player.getStringUUID()),"Wrong document ID");mc.options.guiScale().set(4);mc.resizeDisplay();press(mc,"Documento");}
                 case 25->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"digital-id-scale4");press(mc,"Fechar");press(mc,"Paybro");}
-                case 26->{ready(has(mc,"Entrar"));PhoneUiSmoke.verifyReturningPaybroLogin(mc);mc.getLanguageManager().setSelected("pt_br");mc.options.languageCode="pt_br";languageReload=mc.reloadResourcePacks();}
+                case 26->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroAccount(mc);mc.getLanguageManager().setSelected("pt_br");mc.options.languageCode="pt_br";languageReload=mc.reloadResourcePacks();}
                 case 27->{ready(languageReload.isDone());check(PhoneI18n.tr("dusmp_phone.digital_wallet").equals("Carteira digital"),"Game language did not reach document");IdentityScreen.open(mc.screen);}
                 case 28->{ready(documentReady(mc));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"id-portugues");press(mc,"Dados");}
                 case 29->{shot(mc,"id-dados-portugues");PaybroScreen.open(mc.screen);}
-                case 30->{ready(has(mc,"Entrar"));var loading=PaybroScreen.class.getDeclaredField("loading");loading.setAccessible(true);ready(!loading.getBoolean(mc.screen));shot(mc,"login-portugues");widgets(mc,EditBox.class).getFirst().setValue("PaybroTest48");press(mc,"Entrar");}
+                case 30->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroAccount(mc);}
                 case 31->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"home-portugues");}
-                case 32->{Files.writeString(mc.gameDirectory.toPath().resolve("commerce-check.txt"),"PASS: server authentication and saved password; legacy bank balances; ledger persistence; transfer/retry/conflict/zero validation; two functional sale blocks; purchase/retry/stock/price/inventory-full/insufficient-balance checks; durable purchase receipts; Paybro login, transfer, clipboard receipt, history, nearby shops, quantity and payment; GUI scales 3 and 4; native buyer purchase and owner screen; DuCard actual captured portrait, own private fields, document/details scrolling, copy registration and compact layout; live Minecraft language reload English to Portuguese for Paybro and ID. Final balance "+expected+" cents.");stage=-1;mc.stop();return;}
+                case 32->{Files.writeString(mc.gameDirectory.toPath().resolve("commerce-check.txt"),"PASS: wallet opens for the connected player, recovers from a directory outage and reopens directly; legacy bank balances; ledger persistence; transfer/retry/conflict/zero validation; two functional sale blocks; purchase/retry/stock/price/inventory-full/insufficient-balance checks; durable purchase receipts; Paybro balance, transfer, clipboard receipt, history, nearby shops, quantity and payment; GUI scales 3 and 4; native buyer purchase and owner screen; DuCard actual captured portrait, own private fields, document/details scrolling, copy registration and compact layout; live Minecraft language reload English to Portuguese for Paybro and ID. Final balance "+expected+" cents.");stage=-1;mc.stop();return;}
             }
             stage++;delay=12;started=System.nanoTime();
         }catch(Pending pending){if(System.nanoTime()-started>90_000_000_000L)fail(mc,new AssertionError("Timed out at "+stage));}

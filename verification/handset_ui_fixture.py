@@ -14,7 +14,7 @@ sys.path.append(str(service_dir / ".deps"))
 from aiohttp import ClientSession, web
 from dusmp_service.config import Config
 from dusmp_service.core import NetworkService, ServiceError
-from dusmp_service.http import create_app, PAYBRO
+from dusmp_service.http import create_app
 from test_service import FakeDiscord, Clock, TOKENS
 
 run = Path(os.environ.get("DUOS_UI_GAME",project / "run"))
@@ -97,8 +97,12 @@ async def main():
                     execute(actor, name, "", {"action": "upload", "type": "photo", "title": title,
                             "op": str(uuid.uuid4()), "data": b64encode(data.getvalue()).decode("ascii")})
 
+        fail_first_wallet_read = bool(os.getenv("DUOS_COMMERCE_CHECK"))
         def action(actor, name, unused_backend_team, req):
-            nonlocal first_photo, home_actor, awaiting_dm
+            nonlocal first_photo, home_actor, awaiting_dm, fail_first_wallet_read
+            if fail_first_wallet_read and req.get("action") == "bank_identity":
+                fail_first_wallet_read = False
+                raise ServiceError(503, "Bank directory unavailable")
             if (home_scenario and actor != peer and home_actor is None
                     and req.get("action") in ("open", "home")):
                 home_actor = actor
@@ -126,8 +130,6 @@ async def main():
 
         phone.execute = action
         app = create_app(service, background=False)
-        # The integrated test server plays Islands. Adventure has an empty previous world.
-        app[PAYBRO].import_world("adventure", [])
         seller = "00000000-0000-0000-0000-000000000999"
         phone.sync_names([dict(uuid=seller, minecraft_name="ShopKeeper", display_name="Lojista", linked=True)])
         runner = web.AppRunner(app, access_log=None)

@@ -29,8 +29,6 @@ final class Backend {
     private static ThreadPoolExecutor transfers;
     private static PhoneReadBatch polls;
     private static final Set<ServerPlayer> banking = Collections.newSetFromMap(perEntity());
-    private static boolean importReady, importing;
-    private static long nextImport;
     private static URI endpoint;
     private static String token;
     static PrintedPictureCache pictures;
@@ -54,7 +52,7 @@ final class Backend {
     }
     static void stop() {
         PaybroBridge.clear();
-        banking.clear(); importReady=false; importing=false; nextImport=0;
+        banking.clear();
         NetworkPictures.stop();
         ContactCards.clear();
         if (io!=null) io.shutdownNow();
@@ -64,7 +62,6 @@ final class Backend {
         endpoint=null; token=null; inbound.clear(); busy.clear();
     }
     static void forget(ServerPlayer player,boolean respawn) {
-        PaybroBridge.forget(player);
         banking.remove(player);
         var session=watched.remove(player);
         if(session!=null)session.close(respawn);
@@ -237,40 +234,11 @@ final class Backend {
         }
     }
 
-    static void syncPaybro(net.minecraft.server.MinecraftServer server) {
-        long now = System.currentTimeMillis();
-        if (endpoint == null || importing || importReady || now < nextImport) return;
-        nextImport = now + 15_000;
-        var worker = io;
-        var address = endpoint.resolve("/v1/phone/paybro/import");
-        var bearer = token;
-        var path = server.getWorldPath(LevelResource.ROOT).resolve("data/dusmp_paybro_accounts.dat");
-        importing = true;
-        try {
-            worker.execute(() -> {
-                boolean ready = false;
-                try {
-                    var snapshot = new JsonObject();
-                    snapshot.add("accounts",PaybroAccounts.snapshot(path));
-                    var result = postPaybro(address,bearer,snapshot,null,null);
-                    ready = result.has("imported") && result.get("imported").getAsBoolean();
-                } catch (Exception unavailable) {
-                    com.mojang.logging.LogUtils.getLogger().warn("Paybro account import pending ({})",
-                            unavailable.getClass().getSimpleName());
-                }
-                boolean accepted = ready;
-                server.execute(() -> {
-                    if (worker == io) { importing = false; importReady = accepted; }
-                });
-            });
-        } catch (RejectedExecutionException full) { importing = false; }
-    }
-
     private static JsonObject postPaybro(URI address,String bearer,JsonObject payload,UUID actor,String name)
             throws java.io.IOException,InterruptedException {
         var request = HttpRequest.newBuilder(address).timeout(Duration.ofSeconds(8))
-                .header("Content-Type","application/json").header("Authorization","Bearer " + bearer);
-        if (actor != null) request.header("X-Player-UUID",actor.toString()).header("X-Player-Name",name);
+                .header("Content-Type","application/json").header("Authorization","Bearer " + bearer)
+                .header("X-Player-UUID",actor.toString()).header("X-Player-Name",name);
         var response = http.send(request.POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build(),
                 HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() != 200) throw new java.io.IOException("Paybro service unavailable");
@@ -280,15 +248,15 @@ final class Backend {
     private static void dispatchPaybro(ServerPlayer player, UUID requestId, JsonObject request) {
         if (!banking.add(player)) { error(player,requestId,"Phone is busy; try again"); return; }
         try {
-            var prepared = PaybroBridge.prepare(player, request);
+            var prepared = PaybroBridge.prepare(request);
             if (!prepared.body().has("operation")) {
                 banking.remove(player);
                 Wire.reply(player,requestId,prepared.body().toString());
                 return;
             }
-            if (endpoint == null || !importReady) {
+            if (endpoint == null) {
                 banking.remove(player);
-                error(player,requestId,endpoint == null ? "dusmp_phone.error.bank_unavailable" : "dusmp_phone.error.bank_starting");
+                error(player,requestId,"dusmp_phone.error.bank_unavailable");
                 return;
             }
             var server = player.server;

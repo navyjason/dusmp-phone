@@ -21,7 +21,6 @@ public final class PhoneMod {
         bus.addListener(Wire::register);
         HeldPhones.install(NeoForge.EVENT_BUS);
         NeoForge.EVENT_BUS.addListener((ServerStartingEvent e) -> Backend.start());
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> Backend.syncPaybro(e.getServer()));
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> Backend.stop());
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
             if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) Backend.forget(player,false);
