@@ -5,6 +5,8 @@ license="All Rights Reserved"
 config="dusmp_phone.camera.mixins.json"
 [[mixins]]
 config="dusmp_phone.handset.mixins.json"
+[[mixins]]
+config="dusmp_phone.bank.mixins.json"
 [[mods]]
 modId="dusmp_phone"
 version="${phoneVersion}"

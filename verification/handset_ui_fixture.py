@@ -14,7 +14,7 @@ sys.path.append(str(service_dir / ".deps"))
 from aiohttp import ClientSession, web
 from dusmp_service.config import Config
 from dusmp_service.core import NetworkService, ServiceError
-from dusmp_service.http import create_app
+from dusmp_service.http import create_app, PAYBRO
 from test_service import FakeDiscord, Clock, TOKENS
 
 run = Path(os.environ.get("DUOS_UI_GAME",project / "run"))
@@ -125,7 +125,12 @@ async def main():
             return result
 
         phone.execute = action
-        runner = web.AppRunner(create_app(service, background=False), access_log=None)
+        app = create_app(service, background=False)
+        # The integrated test server plays Islands. Adventure has an empty previous world.
+        app[PAYBRO].import_world("adventure", [])
+        seller = "00000000-0000-0000-0000-000000000999"
+        phone.sync_names([dict(uuid=seller, minecraft_name="ShopKeeper", display_name="Lojista", linked=True)])
+        runner = web.AppRunner(app, access_log=None)
         await runner.setup()
         adventure = None
         try:

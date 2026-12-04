@@ -24,6 +24,7 @@ dependencies {
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 tasks.named('processResources') {
     inputs.property('phoneVersion',project.version)
+    from('third-party/mariadb-connector-j') { into 'META-INF/licenses/mariadb-connector-j' }
     filesMatching('META-INF/neoforge.mods.toml') { expand(phoneVersion: project.version) }
 }
 
@@ -61,6 +62,29 @@ def resolveCamera = tasks.register('resolveCamera') {
 }
 dependencies { compileOnly files(cameraJar).builtBy(resolveCamera) }
 
+// Compile against the publisher's unchanged API. The modpack supplies DuCurrency at runtime.
+def currencyJar = layout.buildDirectory.file('compile-deps/ducurrency-neoforge-1.21.1-1.4.1.jar')
+def resolveCurrency = tasks.register('resolveCurrency') {
+    outputs.file(currencyJar)
+    doLast {
+        def artifact = currencyJar.get().asFile
+        def hash = { bytes -> java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+        def expected = '9130902eb045b77f6d0d7fba7d3a122c1809f6554fa471df74efc91312315999'
+        if (!artifact.exists() || hash(artifact.bytes) != expected) {
+            def bytes = new URI('https://github.com/arthoou/DuCurrency/releases/download/v1.4.1/ducurrency-neoforge-1.21.1-1.4.1.jar').toURL().bytes
+            if (hash(bytes) != expected) throw new GradleException('Unexpected DuCurrency artifact')
+            artifact.parentFile.mkdirs()
+            artifact.bytes = bytes
+        }
+    }
+}
+dependencies {
+    compileOnly files(currencyJar).builtBy(resolveCurrency)
+    implementation('org.mariadb.jdbc:mariadb-java-client:3.5.6') { transitive = false }
+    jarJar('org.mariadb.jdbc:mariadb-java-client:3.5.6') { transitive = false }
+    additionalRuntimeClasspath('org.mariadb.jdbc:mariadb-java-client:3.5.6') { transitive = false }
+}
+
 // The dev client must load the same verified artifacts it already uses to compile.
 // Keep these runtime-only so they are available for local screenshots without
 // bundling Plasmo Voice or Camerapture into the phone jar.
@@ -88,6 +112,22 @@ if (project.hasProperty('cameraCheck')) {
 }
 
 sourceSets { proxy }
+if (providers.gradleProperty('bankCheck').isPresent()) {
+    sourceSets.create('bankTest') {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+        resources.srcDir('src/gameTest/resources')
+    }
+    neoForge.mods.dusmp_phone.sourceSet(sourceSets.bankTest)
+    dependencies { runtimeOnly files(currencyJar).builtBy(resolveCurrency) }
+    neoForge.runs {
+        bankGameTest {
+            type = 'gameTestServer'
+            gameDirectory = layout.buildDirectory.dir('bank-gametest').get().asFile
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'dusmp_phone'
+        }
+    }
+}
 tasks.named('processProxyResources') {
     inputs.property('phoneVersion',callsVersion)
     filesMatching('velocity-plugin.json') { expand(phoneVersion: callsVersion) }

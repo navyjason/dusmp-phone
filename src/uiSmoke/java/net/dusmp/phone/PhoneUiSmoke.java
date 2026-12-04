@@ -160,6 +160,34 @@ public final class PhoneUiSmoke {
         if(PhoneWindow.x(screen.width,CallBanner.phoneWidth(screen.width,screen.height))!=themeX
                 || CallBanner.contentY(screen.height)!=themeY)throw new AssertionError("App changed position");
     }
+    private static void checkPaybroNameEntry(Minecraft mc)throws Exception{
+        var constructor=PaybroScreen.class.getDeclaredConstructor(Screen.class);
+        constructor.setAccessible(true);
+        var wallet=constructor.newInstance(mc.screen);
+        var page=PaybroScreen.class.getDeclaredField("page");
+        page.setAccessible(true);
+        for(var choice:page.getType().getEnumConstants())if(choice.toString().equals("TRANSFER"))page.set(wallet,choice);
+        mc.setScreen(wallet);
+        var recipient=widgets(mc,EditBox.class).getFirst();
+        String displayName="Jäyy de Lune 🌙";
+        recipient.insertText(displayName);
+        if(!recipient.getValue().equals(displayName))throw new IllegalStateException("Discord name rejected by the recipient field");
+        mc.resizeDisplay();
+        var restored=widgets(mc,EditBox.class).getFirst();
+        if(!restored.getValue().equals(displayName))throw new IllegalStateException("Discord name lost on resize");
+        restored.setValue("");
+        String longName="🦆".repeat(64);
+        restored.insertText(longName);
+        if(!restored.getValue().equals(longName))throw new IllegalStateException("Unicode name truncated");
+        var message=PhoneI18n.tr("dusmp_phone.error.recipient_ambiguous");
+        if(message.startsWith("dusmp_phone."))throw new IllegalStateException("Missing duplicate-name prompt");
+        if(net.neoforged.fml.ModList.get().isLoaded("ducommerce")){
+            var vending=Class.forName("com.arthou.ducommerce.client.screen.VendingBoxScreen");
+            if(java.util.Arrays.stream(vending.getDeclaredFields()).noneMatch(f->f.getName().contains("dusmpPhone$owner")))
+                throw new IllegalStateException("Native shop owner integration missing");
+        }
+        Files.writeString(mc.gameDirectory.toPath().resolve("paybro-name-check.txt"),"PASS: Discord names with spaces, accents and emoji; retained after resize; 64 supplementary code points; duplicate-name prompt.");
+    }
     private void runSocial(Minecraft mc)throws Exception{
         var dir=mc.gameDirectory.toPath();
         String marker=dir.resolve("social-journey.txt").toString();
@@ -679,6 +707,10 @@ public final class PhoneUiSmoke {
         var mc=Minecraft.getInstance();
         if(step<0 || delay-->0 || mc.getOverlay()!=null)return;
         try {
+            if(System.getenv("DUOS_PAYBRO_NAME_CHECK")!=null){
+                if(mc.screen==null)return;
+                checkPaybroNameEntry(mc);step=-1;mc.stop();return;
+            }
             if(step>=3 && System.getenv("DUOS_COMMERCE_CHECK")!=null){CommerceFlowSmoke.tick(mc);return;}
             if(step>=3 && System.getenv("DUOS_HATS_LAYOUT_CHECK")!=null){
                 hatsLayout(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
@@ -1442,12 +1474,12 @@ public final class PhoneUiSmoke {
             case 5->{
                 waitFor(Handset.idle() && hasButton(mc,"Transferir"));
                 verifyPaybroAccount(mc);verifyPaybroLayout(mc);screenshot(mc,"paybro-first-login");
-                if(!mc.getSingleplayerServer().submit(()->PaybroAccounts.get(mc.getSingleplayerServer()).hasPassword(mc.player.getUUID())).join())
-                    throw new IllegalStateException("First login did not save the server Paybro password");
                 PaybroScreen.open(null);
             }
             case 6->{
                 button(mc,"Entrar");
+                waitFor(Handset.idle());
+                verifyReturningPaybroLogin(mc);
                 widgets(mc,EditBox.class).getFirst().setValue("wrong-paybro-password");
                 press(mc,"Entrar");
             }
@@ -1471,14 +1503,13 @@ public final class PhoneUiSmoke {
             case 11->{
                 verifyPaybroLayout(mc);screenshot(mc,"paybro-transfer");press(mc,"Continuar");
                 // An offline known recipient is enough to review; no money is sent in this tour.
-                mc.getSingleplayerServer().submit(()->PaybroAccounts.get(mc.getSingleplayerServer()).ensure(UUID.fromString("00000000-0000-0000-0000-000000000999"),"TestRecipient","999")).join();
-                var fields=widgets(mc,EditBox.class);fields.get(0).setValue("999");fields.get(1).setValue("123456789");
+                var fields=widgets(mc,EditBox.class);fields.get(0).setValue("Lojista");fields.get(1).setValue("123456789");
                 press(mc,"Continuar");
             }
             case 12->{waitFor(hasButton(mc,"Confirmar envio"));verifyPaybroLayout(mc);screenshot(mc,"paybro-review");press(mc,"Editar");}
             case 13->{
                 var fields=widgets(mc,EditBox.class);
-                if(!fields.get(0).getValue().equals("999") || !fields.get(1).getValue().equals("123456789"))
+                if(!fields.get(0).getValue().equals("Lojista") || !fields.get(1).getValue().equals("123456789"))
                     throw new IllegalStateException("Review lost the transfer draft");
                 resizePaybro(mc,1280,720,2);
             }
@@ -1526,6 +1557,10 @@ public final class PhoneUiSmoke {
             if(widget.getX()-pad<left || widget.getRight()+pad>right || widget.getY()<top || widget.getBottom()>bottom)
                 throw new IllegalStateException("Paybro control outside phone glass: "+widget.getMessage().getString());
         }
+    }
+    static void verifyReturningPaybroLogin(Minecraft mc)throws Exception{
+        var field=PaybroScreen.class.getDeclaredField("needsPassword");field.setAccessible(true);
+        if(field.getBoolean(mc.screen))throw new IllegalStateException("Returning player was offered a new password");
     }
     private static void verifyPaybroAccount(Minecraft mc)throws Exception{
         var field=PaybroScreen.class.getDeclaredField("account");field.setAccessible(true);

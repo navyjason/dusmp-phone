@@ -1,15 +1,23 @@
 # DuOS operator installation
 
-## Paybro and identity integrations — 1.10.1
+## Shared Paybro and identity
 
-Use DuCurrency 1.4.1, DuCommerce 1.1.0 and DuCard 1.0.1 on the backend and
-matching clients. These integrations run on the Minecraft server thread and
-do not require a Network Service change. Paybro credentials and its account
-directory are stored in the world separately from handset preferences.
-Existing Currency balances and Commerce inventories retain their save formats.
-DuCurrency's player commands and hunger-bar overlay are removed; the existing
-administrative item remains available. Transfers and purchases use the same
-bank API and are recorded in the persistent Currency ledger.
+Install the matching DuOS Network Service, then DuOS 1.11.0 and the official economy mods on both backends. Players also need the matching mod versions. [DuCurrency 1.4.1](https://github.com/arthoou/DuCurrency/releases) · [DuCommerce 1.1.0](https://github.com/arthoou/DuCommerce/releases) · [DuCard 1.0.1](https://github.com/arthoou/DuCard/releases)
+
+Create a private MariaDB database for the currency ledger. Give each backend its own database user with SELECT, INSERT, UPDATE, DELETE and CREATE on that database. Put the connection details in `config/dusmp-paybro.properties` on each Minecraft server, accessible only to its service account. Set `backend` to `islands` or `adventure` as appropriate. The phone's existing Network Service credentials authenticate requests for Paybro passwords and the linked Discord name directory.
+
+```properties
+jdbcUrl=jdbc:mariadb://DB_HOST:3306/dusmp_paybro
+user=BACKEND_DATABASE_USER
+password=BACKEND_DATABASE_PASSWORD
+backend=islands
+```
+
+Back up both worlds, the Network Service state and the bank database before upgrading. At first startup both worlds register their previous Paybro credentials and currency data. Allow each backend to start once before testing a payment. Both sides subsequently read and update the same ledger. Shop blocks and their stock belong to their original world. Preserve the shared ledger on subsequent upgrades. Restoring an old world-local banking build after accepting new payments requires reconciling those payments first.
+
+If a player has currency records in both old worlds, compare both backups and enter the agreed balance in `pb_bank_resolution(player,cents)`. The importer reports the UUID and retries every 15 seconds. If the same transaction ID has different contents in the two histories, reconcile those records before retrying. Keep `world/data/dusmp-paybro-shared` with its world. It records which database that world uses.
+
+On a shop purchase the bank can finish charging before the Minecraft world saves the delivered goods. After a server crash, use the transaction ID to reconcile the receipt, inventory and shop stock before replacing missing goods. A replay of an already charged purchase without its world receipt is declined.
 
 The `neoforge` directory is for Islands and Adventure on Minecraft 1.21.1 and Java 21. The mod is built against NeoForge 21.1.248. Both DuSMP backends run 21.1.249. The `velocity` directory is for the shared proxy.
 

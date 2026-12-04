@@ -1,11 +1,10 @@
 # DuOS for Islands and Adventure
 
-## Paybro, shops and digital ID — 1.10.1
+## Paybro, shops and digital ID
 
-Open **Paybro** and create a separate Paybro password on first use. Send money
-to a known player's name or account number, review the recipient and amount,
-then confirm. Activity includes transfers and shop purchases with copyable
-receipts. **Shops** lists sales displays and shelves within eight blocks.
+Your Paybro password, phone number, balance and activity work on both Islands and Adventure. To send money, enter the recipient's DuSMP Discord display name or three-digit phone number. Players can receive payments while offline. Check the name, number and amount on the review screen before confirming. If two people share the same name, use the number printed on the recipient's phone. Players without a linked display name appear under their Minecraft name.
+
+Activity includes transfers and shop purchases with copyable receipts. **Shops** lists sales displays and shelves within eight blocks of your current location.
 
 Open **ID** to view your completed DuCard portrait and profile. **Document**
 shows the digital card; **Details** scrolls through the saved fields. The app

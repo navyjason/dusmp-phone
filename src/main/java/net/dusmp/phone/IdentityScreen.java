@@ -103,10 +103,11 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
         float top=51,width=uw-12,height=uh-84;
         box(g,6,top,width,height,WHITE);box(g,6,top,width,20,GREEN);
         text(g,"DUSMP",12,top+4,width-12,.88f,WHITE);text(g,tr("dusmp_phone.identity_document"),12,top+14,width-12,.46f,WHITE);
+        text(g,Handset.myName,48,top+5,uw-60,.72f,WHITE);
         float photoY=top+25,portraitH=Math.min(44,height-46),countryY=photoY+portraitH+4;
         box(g,12,photoY,31,portraitH,0xffe4eee9);
         if(photo!=null)g.blit(photo,px(13),py(photoY+1),size(29),size(portraitH-2),0,0,1,1,1,1);
-        else text(g,value("name").substring(0,1).toUpperCase(Locale.ROOT),21,photoY+8,15,1.4f,GREEN);
+        else text(g,Character.toString(value("name").codePointAt(0)).toUpperCase(Locale.ROOT),21,photoY+8,15,1.4f,GREEN);
         text(g,tr("dusmp_phone.name_caps"),49,photoY,uw-61,.52f,MUTED);
         text(g,value("name"),49,photoY+9,uw-61,.75f,INK);
         text(g,tr("dusmp_phone.age_value",value("age")),49,photoY+21,uw-61,.58f,MUTED);
@@ -116,6 +117,10 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
     }
     private void renderDetails(GuiGraphics g){
         float cursor=54-scroll;
+        if(!Handset.myName.isBlank()){
+            text(g,tr("dusmp_phone.network_name"),9,cursor,uw-23,.6f,MUTED);cursor+=10;
+            cursor+=paragraph(g,Handset.myName,9,cursor,uw-23,.74f,INK)+9;
+        }
         for(String key:KEYS){if(PhoneScreen.str(fields,key).isBlank())continue;text(g,label(key),9,cursor,uw-23,.6f,MUTED);cursor+=10;cursor+=paragraph(g,value(key),9,cursor,uw-23,.74f,INK)+9;}
         text(g,tr("dusmp_phone.registration"),9,cursor,uw-23,.6f,MUTED);cursor+=10;cursor+=paragraph(g,PhoneScreen.str(profile,"uuid"),9,cursor,uw-23,.68f,INK)+8;
         total=Math.max(0,(int)(cursor+scroll-54));int viewport=(int)(uh-84);scroll=Math.clamp(scroll,0,Math.max(0,total-viewport));

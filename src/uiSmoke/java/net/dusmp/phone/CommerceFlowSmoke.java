@@ -84,8 +84,7 @@ final class CommerceFlowSmoke {
         call(data,"setBalance",new Class[]{UUID.class,long.class},buyerId,20_000L);
         call(data,"setBalance",new Class[]{UUID.class,long.class},SELLER,500L);
         var q=new JsonObject();q.addProperty("action","paybro_profile");
-        check(PaybroBridge.handle(p,q).has("loginRequired"),"Unauthenticated profile accepted");
-        var dir=PaybroAccounts.get(server);dir.ensure(SELLER,"Lojista","999");
+        check(PaybroBridge.prepare(p,q).body().has("loginRequired"),"Unauthenticated profile accepted");
         var legacy=new CompoundTag();var entries=new ListTag();var row=new CompoundTag();row.putUUID("player",buyerId);row.putLong("cents",12300);entries.add(row);legacy.put("balances",entries);
         var load=data.getClass().getDeclaredMethod("load",CompoundTag.class,HolderLookup.Provider.class);load.setAccessible(true);
         check((long)call(load.invoke(null,legacy,server.registryAccess()),"getBalance",new Class[]{UUID.class},buyerId)==12300,"Legacy balances changed");
@@ -95,7 +94,7 @@ final class CommerceFlowSmoke {
         check(!(boolean)call(transfer(server,buyerId,SELLER,600,operation),"success",new Class[]{}),"Conflicting retry accepted");
         check(!(boolean)call(transfer(server,buyerId,SELLER,0,UUID.randomUUID()),"success",new Class[]{}),"Zero transfer accepted");
         check(balance(server,buyerId)==19500 && balance(server,SELLER)==1000,"Duplicate bank charge");
-        var seller=new ServerPlayer(server,p.serverLevel(),new GameProfile(SELLER,"Lojista"),ClientInformation.createDefault());
+        var seller=new ServerPlayer(server,p.serverLevel(),new GameProfile(SELLER,"ShopKeeper"),ClientInformation.createDefault());
         display=p.blockPosition().offset(2,0,0);shelf=p.blockPosition().offset(3,0,0);
         setupShop(p,seller,display,"sale_display",new ItemStack(Items.DIAMOND));
         setupShop(p,seller,shelf,"sale_shelf",new ItemStack(Items.EMERALD));
@@ -120,11 +119,6 @@ final class CommerceFlowSmoke {
         Object purchases=type("com.arthou.ducommerce.server.CommercePurchaseData").getMethod("get",MinecraftServer.class).invoke(null,server);
         check(call(roundTrip(purchases,server.registryAccess()),"get",new Class[]{UUID.class},purchase)!=null,"Purchase receipt persistence");
     }
-    private static void verifyAccount(MinecraftServer server,UUID id)throws Exception{
-        var original=PaybroAccounts.get(server);var restored=(PaybroAccounts)roundTrip(original,server.registryAccess());
-        check(restored.hasPassword(id) && !restored.login(id,"wrong") && restored.login(id,"PaybroTest48"),"Account password persistence");
-        check(restored.number(id).equals(original.number(id)),"Account number changed");
-    }
     static void tick(Minecraft mc){
         if(stage<0 || delay-->0)return;
         try{
@@ -134,7 +128,7 @@ final class CommerceFlowSmoke {
                 case 2->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"home");press(mc,"Transferir");}
                 case 3->{var fields=widgets(mc,EditBox.class);fields.get(0).setValue("Lojista");fields.get(1).setValue("5");press(mc,"Continuar");}
                 case 4->{ready(has(mc,"Confirmar envio"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"transfer-review");press(mc,"Confirmar envio");press(mc,"Confirmar envio");}
-                case 5->{ready(has(mc,"Ver extrato"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"receipt");expected-=500;verifyBalance(mc);press(mc,"Copiar comprovante");check(mc.keyboardHandler.getClipboard().contains(PhoneI18n.money(500)),"Receipt clipboard");press(mc,"Ver extrato");}
+                case 5->{ready(has(mc,"Ver extrato"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"receipt");expected-=500;verifyBalance(mc);press(mc,"Copiar comprovante");check(mc.keyboardHandler.getClipboard().contains(PhoneI18n.money(500)) && mc.keyboardHandler.getClipboard().contains("Lojista"),"Receipt missing amount or Discord name");press(mc,"Ver extrato");}
                 case 6->{ready(widgets(mc,AbstractButton.class).stream().anyMatch(b->b.getClass().getSimpleName().equals("TransactionRow")));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"statement");press(mc,"Início");press(mc,"Lojas");}
                 case 7->{ready(has(mc,"Comprar Diamond"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"shops");press(mc,"Comprar Diamond");press(mc,"Aumentar");}
                 case 8->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"purchase-review");press(mc,"Pagar");press(mc,"Pagar");}
@@ -145,7 +139,7 @@ final class CommerceFlowSmoke {
                 case 13->{ready(has(mc,"Entrar"));widgets(mc,EditBox.class).getFirst().setValue("wrong");press(mc,"Entrar");}
                 case 14->{ready(has(mc,"Entrar"));var loading=PaybroScreen.class.getDeclaredField("loading");loading.setAccessible(true);ready(!loading.getBoolean(mc.screen));check(!has(mc,"Transferir"),"Wrong password accepted");widgets(mc,EditBox.class).getFirst().setValue("PaybroTest48");press(mc,"Entrar");}
                 case 15->{ready(has(mc,"Transferir"));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"home-scale4");mc.options.guiScale().set(3);mc.resizeDisplay();mc.setScreen(null);openShop(mc,false);}
-                case 16->{ready(mc.screen!=null && mc.screen.getClass().getSimpleName().equals("VendingBoxScreen"));shot(mc,"native-shop");String label=has(mc,"Buy")?"Buy":"Comprar";press(mc,label);check(!widgets(mc,AbstractButton.class).stream().filter(b->b.getMessage().getString().equals(label)).findFirst().orElseThrow().active,"Native buy remained clickable");}
+                case 16->{ready(mc.screen!=null && mc.screen.getClass().getSimpleName().equals("VendingBoxScreen"));var nativeOwner=mc.screen.getClass().getDeclaredField("ownerName");nativeOwner.setAccessible(true);ready("Lojista".equals(nativeOwner.get(mc.screen)));shot(mc,"native-shop");String label=has(mc,"Buy")?"Buy":"Comprar";press(mc,label);check(!widgets(mc,AbstractButton.class).stream().filter(b->b.getMessage().getString().equals(label)).findFirst().orElseThrow().active,"Native buy remained clickable");}
                 case 17->{ready(mc.player.getInventory().countItem(Items.DIAMOND)==5);expected-=200;verifyBalance(mc);mc.setScreen(null);openShop(mc,true);delay=12;}
                 case 18->{ready(mc.screen!=null && mc.screen.getClass().getSimpleName().equals("VendingBoxScreen"));shot(mc,"native-owner");mc.setScreen(null);var id=mc.player.getUUID();mc.getSingleplayerServer().submit(()->{var p=mc.getSingleplayerServer().getPlayerList().getPlayer(id);for(int xx=-1;xx<3;xx++)for(int zz=-4;zz<2;zz++){var at=display.offset(xx,-1,zz);p.serverLevel().setBlockAndUpdate(at,net.minecraft.world.level.block.Blocks.SMOOTH_STONE.defaultBlockState());for(int yy=1;yy<=3;yy++){var clear=at.above(yy);if(!clear.equals(display) && !clear.equals(shelf))p.serverLevel().setBlockAndUpdate(clear,net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());}}p.teleportTo(display.getX()+1,display.getY(),display.getZ()-3.5);p.connection.teleport(display.getX()+1,display.getY(),display.getZ()-3.5,0,12);}).join();mc.options.hideGui=true;}
                 case 19->{shot(mc,"blocks");mc.options.hideGui=false;Object profile=type("com.arthou.ducard.data.Profile").getConstructor().newInstance();profile.getClass().getField("stage").set(profile,9);profile.getClass().getField("spoken").set(profile,"pt_br");var constructor=type("com.arthou.ducard.client.SetupScreen").getDeclaredConstructor(profile.getClass());constructor.setAccessible(true);mc.setScreen((net.minecraft.client.gui.screens.Screen)constructor.newInstance(profile));}
@@ -155,7 +149,7 @@ final class CommerceFlowSmoke {
                 case 23->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"digital-id-data");mc.screen.mouseScrolled(0,0,0,-40);}
                 case 24->{shot(mc,"digital-id-scroll");press(mc,"Copiar registro");check(mc.keyboardHandler.getClipboard().equals(mc.player.getStringUUID()),"Wrong document ID");mc.options.guiScale().set(4);mc.resizeDisplay();press(mc,"Documento");}
                 case 25->{PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"digital-id-scale4");press(mc,"Fechar");press(mc,"Paybro");}
-                case 26->{ready(has(mc,"Entrar"));var id=mc.player.getUUID();mc.getSingleplayerServer().submit(()->{try{verifyAccount(mc.getSingleplayerServer(),id);}catch(Exception e){throw new RuntimeException(e);}}).join();mc.getLanguageManager().setSelected("pt_br");mc.options.languageCode="pt_br";languageReload=mc.reloadResourcePacks();}
+                case 26->{ready(has(mc,"Entrar"));PhoneUiSmoke.verifyReturningPaybroLogin(mc);mc.getLanguageManager().setSelected("pt_br");mc.options.languageCode="pt_br";languageReload=mc.reloadResourcePacks();}
                 case 27->{ready(languageReload.isDone());check(PhoneI18n.tr("dusmp_phone.digital_wallet").equals("Carteira digital"),"Game language did not reach document");IdentityScreen.open(mc.screen);}
                 case 28->{ready(documentReady(mc));PhoneUiSmoke.verifyPaybroLayout(mc);shot(mc,"id-portugues");press(mc,"Dados");}
                 case 29->{shot(mc,"id-dados-portugues");PaybroScreen.open(mc.screen);}
@@ -173,7 +167,7 @@ final class CommerceFlowSmoke {
         var field=type("com.arthou.ducard.server.SetupServer").getDeclaredField("store");field.setAccessible(true);Object store=field.get(null);Object profile=call(store,"get",new Class[]{UUID.class},id);var cls=profile.getClass();var fields=(java.util.Map<String,String>)cls.getField("fields").get(profile);
         fields.put("name","Alex Vale");fields.put("age","24");fields.put("nationality","BR");fields.put("gender","male");fields.put("pronouns","Ele/dele");fields.put("nickname","Alex");fields.put("photo",portrait);fields.put("biography","Explorador e comerciante. ".repeat(32));fields.put("history","Chegou à cidade para abrir uma loja de equipamentos.");cls.getField("complete").set(profile,true);cls.getField("stage").set(profile,12);call(profile,"publish",new Class[]{});call(store,"save",new Class[]{cls},profile);
         var own=IdentityBridge.document(server.getPlayerList().getPlayer(id));check(own.getAsJsonObject("profile").getAsJsonObject("fields").has("biography"),"Private self document unavailable");
-        var other=new ServerPlayer(server,server.overworld(),new GameProfile(SELLER,"Lojista"),ClientInformation.createDefault());check(!IdentityBridge.document(other).get("complete").getAsBoolean(),"Another player's card leaked");
+        var other=new ServerPlayer(server,server.overworld(),new GameProfile(SELLER,"ShopKeeper"),ClientInformation.createDefault());check(!IdentityBridge.document(other).get("complete").getAsBoolean(),"Another player's card leaked");
     }
     private static void openShop(Minecraft mc,boolean owner){var id=mc.player.getUUID();mc.getSingleplayerServer().submit(()->{try{var p=mc.getSingleplayerServer().getPlayerList().getPlayer(id);Object shop=shop(p,display);if(owner)call(shop,"setOwner",new Class[]{ServerPlayer.class},p);type("com.arthou.ducommerce.network.CommerceNetwork").getMethod("openVendingBox",ServerPlayer.class,BlockPos.class,shop.getClass(),boolean.class).invoke(null,p,display,shop,owner);}catch(Exception e){throw new RuntimeException(e);}}).join();}
     private static void fail(Minecraft mc,Throwable error){error.printStackTrace();try{Files.writeString(mc.gameDirectory.toPath().resolve("commerce-check.txt"),"FAIL stage "+stage+": "+error);}catch(Exception ignored){}shot(mc,"failure");stage=-1;mc.stop();}

@@ -137,7 +137,7 @@ def package(built_project, release_root):
         loader, folder = ("velocity", "plugins") if local in ("voice-proxy.jar", "groups.jar") else ("neoforge", "mods")
         entries.append((loader, folder, mod_id, dep_version, filename, path))
 
-    player = notices("camerapture", "plasmo-neoforge", "hats-renewed") | hats_distribution(built_project)
+    player = notices("camerapture", "plasmo-neoforge", "hats-renewed", "mariadb-connector-j") | hats_distribution(built_project)
     player["audio.md"] = (PROJECT / "release/audio.md").read_bytes()
     operator = player | notices("plasmo-velocity", "pv-groups")
     player["INSTALL.md"] = (PROJECT / "release/player.md").read_bytes()

@@ -75,6 +75,16 @@ public final class Handset {
     }
     private static void equip(boolean held){equipped=held;syncEquip();}
     static boolean hasNotification(){return unread>0 || !cards.isEmpty();}
+    public static void lookupDisplayName(UUID player,Consumer<String> found){
+        if(!supportsPhone())return;
+        var players=new JsonArray();players.add(player.toString());
+        var query=new JsonObject();query.add("players",players);
+        request("player_names",query,result->{
+            if(!result.has("names"))return;
+            String name=PhoneScreen.str(result.getAsJsonObject("names"),player.toString());
+            if(!name.isBlank())found.accept(name);
+        });
+    }
     static void receiveCard(ContactCards.Card card) {
         var q = new JsonObject();
         q.addProperty("number",card.number());

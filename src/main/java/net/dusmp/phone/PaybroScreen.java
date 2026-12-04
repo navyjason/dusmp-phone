@@ -94,18 +94,24 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         action(10+half,sendTop(),half,21,tr("dusmp_phone.shops"),false,this::openShops);
     }
     private void transferControls(){
-        recipient=field(6,53,uiWidth-12,19,tr("dusmp_phone.recipient"),tr("dusmp_phone.recipient_hint"),36,recipientValue);
-        recipient.setFilter(value->value.matches("[A-Za-z0-9_\\-]{0,36}"));recipient.setResponder(value->recipientValue=value);
+        recipient=field(6,53,uiWidth-12,19,tr("dusmp_phone.recipient"),tr("dusmp_phone.recipient_hint"),128,recipientValue);
+        recipient.setResponder(value->recipientValue=value);
         amount=field(6,88,uiWidth-12,19,tr("dusmp_phone.amount"),"0",9,amountValue);
         amount.setFilter(value->value.matches("[0-9]{0,9}"));amount.setResponder(value->amountValue=value);
         action(6,navTop()-25,uiWidth-12,21,tr("dusmp_phone.continue"),true,this::reviewTransfer);
     }
     private void reviewTransfer(){
+        if(loading)return;
         if(recipientValue.isBlank()){status=tr("dusmp_phone.recipient_required");return;}
         if(amountValue.isBlank() || Long.parseLong(amountValue)==0){status=tr("dusmp_phone.amount_positive");return;}
-        var q=new JsonObject();q.addProperty("recipientNumber",recipientValue);
-        String reviewedAmount=amountValue;
-        request("paybro_resolve",q,result->{recipientProfile=result;recipientValue=PhoneScreen.str(result,"number");amountValue=reviewedAmount;paymentId=UUID.randomUUID();show(Page.REVIEW);});
+        String query=recipientValue.strip(),reviewedAmount=amountValue;
+        var q=new JsonObject();q.addProperty("recipientNumber",query);
+        request("paybro_resolve",q,result->{
+            if(page!=Page.TRANSFER)return;
+            status="";
+            if(!query.equals(recipientValue.strip()) || !reviewedAmount.equals(amountValue))return;
+            recipientProfile=result;paymentId=UUID.randomUUID();show(Page.REVIEW);
+        });
     }
     private void reviewControls(){
         action(6,navTop()-25,uiWidth-12,21,tr("dusmp_phone.send_confirm"),true,this::submitTransfer);
@@ -141,7 +147,10 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
     private void requestLoginStatus(){request("paybro_status",new JsonObject(),result->{needsPassword=result.has("needsPassword") && result.get("needsPassword").getAsBoolean();status="";});}
     private void applyProfile(JsonObject result){account=result;if(result.has("transactions")){transactions=result.getAsJsonArray("transactions");recentTransactions=transactions;}}
     private void submitTransfer(){
-        var q=new JsonObject();q.addProperty("recipientNumber",recipientValue);q.addProperty("amount",amountValue);
+        var q=new JsonObject();
+        q.addProperty("recipientNumber",PhoneScreen.str(recipientProfile,"number"));
+        q.addProperty("recipientId",PhoneScreen.str(recipientProfile,"recipientId"));
+        q.addProperty("amount",amountValue);
         q.addProperty("paymentId",paymentId.toString());
         request("paybro_transfer",q,result->{
             if(result.has("success") && result.get("success").getAsBoolean()){
@@ -302,8 +311,9 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
         if(status.isBlank())text(g,tr("dusmp_phone.send_review"),6,27,uiWidth-12,.95f,INK);
         else paragraph(g,status,6,25,uiWidth-12,17,.66f,ERROR);
         box(g,6,43,uiWidth-12,45,WHITE);
-        text(g,PhoneScreen.str(recipientProfile,"name"),12,50,uiWidth-24,.8f,MUTED);
-        text(g,money(Long.parseLong(amountValue)*100),12,65,uiWidth-24,1.2f,INK);
+        text(g,PhoneScreen.str(recipientProfile,"name"),12,48,uiWidth-24,.85f,INK);
+        text(g,"#"+PhoneScreen.str(recipientProfile,"number"),12,59,uiWidth-24,.7f,MUTED);
+        text(g,money(Long.parseLong(amountValue)*100),12,71,uiWidth-24,1.2f,INK);
     }
     private void renderStatement(GuiGraphics g){
         text(g,tr("dusmp_phone.statement"),6,27,uiWidth-12,1.05f,INK);
@@ -398,8 +408,9 @@ final class PaybroScreen extends Screen implements PhoneWindow.Surface {
             int left=getX(),top=getY(),wide=getWidth(),high=getHeight();
             if(shop!=null){
                 DuOsTheme.cut(g,left,top,wide,high,size(3),isHoveredOrFocused()?SOFT:WHITE);
-                textAt(g,itemName(shop),left+size(5),top+size(4),wide-size(10),.78f*unit,active?INK:MUTED);
-                textAt(g,money(shop.get("priceCents").getAsLong())+" · "+tr("dusmp_phone.units",shop.get("stock").getAsInt()),left+size(5),top+size(16),wide-size(10),.65f*unit,MUTED);
+                textAt(g,itemName(shop),left+size(5),top+size(2),wide-size(10),.78f*unit,active?INK:MUTED);
+                textAt(g,PhoneScreen.str(shop,"ownerName"),left+size(5),top+size(11),wide-size(10),.65f*unit,INK);
+                textAt(g,money(shop.get("priceCents").getAsLong())+" · "+tr("dusmp_phone.units",shop.get("stock").getAsInt()),left+size(5),top+size(19),wide-size(10),.65f*unit,MUTED);
                 return;
             }
             if(tab>=0){
