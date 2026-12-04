@@ -23,6 +23,7 @@ public final class PlayerPreview extends AbstractWidget {
     private static PlayerPreview rendering;
     private static final float INITIAL_YAW = -13f;
     private final HomePlayerSprite sprite = new HomePlayerSprite();
+    final PlayerPose animation;
     private int animationFrame;
     private LivingEntity subject;
     private final Quaternionf portrait = new Quaternionf();
@@ -33,8 +34,9 @@ public final class PlayerPreview extends AbstractWidget {
     private ModelPart[] limbs;
     private boolean posed;
 
-    public PlayerPreview(int x, int y, int width, int height) {
+    PlayerPreview(int x, int y, int width, int height, PlayerPose animation) {
         super(x, y, width, height, Component.literal("Player model"));
+        this.animation = animation;
     }
 
     void releaseSprite() {
@@ -63,14 +65,14 @@ public final class PlayerPreview extends AbstractWidget {
     }
 
     @Override protected void updateWidgetNarration(NarrationElementOutput out) {
-        out.add(NarratedElementType.TITLE, Component.literal("Player animation, " + PlayerPose.selected().label));
+        out.add(NarratedElementType.TITLE, Component.literal("Player animation, " + animation.label));
         out.add(NarratedElementType.USAGE, Component.literal("Drag or use the left and right arrow keys to rotate."));
     }
 
     // Called after vanilla has posed the model, before it draws clothing, equipment and modded layers.
     public static boolean poseForInventory(PlayerModel<?> model, LivingEntity entity) {
         if (rendering == null || rendering.subject != entity) return false;
-        var pose = PlayerPose.selected();
+        var pose = rendering.animation;
         rendering.capture(model);
         var arm = entity.getMainArm();
         if (pose == PlayerPose.WAVE && Handset.showing(entity) && entity.getOffhandItem().isEmpty())
@@ -119,7 +121,7 @@ public final class PlayerPreview extends AbstractWidget {
 
     void drawModel(GuiGraphics g, LivingEntity player, int width, int height, float yaw, int frame) {
         animationFrame = frame;
-        float scale = Math.min((height - 3) / 2.26f, (width - 3) / PlayerPose.selected().widthInBlocks()) / player.getScale();
+        float scale = Math.min((height - 3) / 2.26f, (width - 3) / animation.widthInBlocks()) / player.getScale();
         float body = player.yBodyRot, head = player.yHeadRot, oldHead = player.yHeadRotO;
         float direction = player.getYRot(), pitch = player.getXRot();
         var previous = rendering;
@@ -133,7 +135,7 @@ public final class PlayerPreview extends AbstractWidget {
             camera.rotationX(.035f);
             portrait.rotationZ((float) Math.PI).mul(camera);
             center.set(0, player.getBbHeight() / 2f + .10f * player.getScale(), 0);
-            InventoryScreen.renderEntityInInventory(g, width / 2f, height / 2f + PlayerPose.selected().heightOffset(frame),
+            InventoryScreen.renderEntityInInventory(g, width / 2f, height / 2f + animation.heightOffset(frame),
                     scale, center, portrait, camera, player);
         } finally {
             rendering = previous;

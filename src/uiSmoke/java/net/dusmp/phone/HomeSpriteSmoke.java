@@ -16,6 +16,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 public final class HomeSpriteSmoke {
     private static int frames, startFrame, phase, initialHash, screenHash, firstCell, renders, warmedRenders;
     private static long deadline;
+    private static PlayerPose previous;
     private static boolean changed;
     @SubscribeEvent public static void frame(ScreenEvent.Render.Post event) {
         if(event.getScreen() instanceof PhoneScreen)frames++;
@@ -61,19 +62,19 @@ public final class HomeSpriteSmoke {
         if(deadline==0){
             deadline=System.nanoTime()+45_000_000_000L;
             mc.options.screenEffectScale().set(0d);
-            PhonePreferences.PLAYER_POSE.set(PlayerPose.STAND);
             return false;
         }
         if(System.nanoTime()>deadline)throw new IllegalStateException("Timed out at sprite phase "+phase);
-        if(!(mc.screen instanceof PhoneScreen || mc.screen instanceof PlayerPoseScreen) || frames<8)return false;
+        if(!(mc.screen instanceof PhoneScreen) || frames<8)return false;
         var child=mc.screen.children().stream().filter(PlayerPreview.class::isInstance).findFirst();
         if(child.isEmpty())return false;
         var preview=(PlayerPreview)child.get();
         var sprite=(HomePlayerSprite)field(preview,"sprite");
         var target=(TextureTarget)field(sprite,"target");
-        if(target==null || (int)field(sprite,"validFrames")!=(PlayerPose.selected()==PlayerPose.STILL?1:15))return false;
+        if(target==null || (int)field(sprite,"validFrames")!=15)return false;
         int cell=(int)field(sprite,"currentFrame");
         if(phase==0){
+            previous=preview.animation;
             initialHash=atlas(target);
             startFrame=frames;warmedRenders=renders;firstCell=cell;
             screenHash=Arrays.hashCode(PhoneUiSmoke.portraitPixels(mc,preview));
@@ -89,26 +90,36 @@ public final class HomeSpriteSmoke {
             phase++;
         }else if(phase==2 && renders>warmedRenders){
             if(initialHash==atlas(target))throw new IllegalStateException("Drag did not change sprite pixels");
-            press(mc,"Settings");press(mc,"Sprite animation");press(mc,"Still");
+            press(mc,"Home");
+            mc.resizeDisplay();
+            var current=mc.screen.children().stream().filter(PlayerPreview.class::isInstance)
+                    .map(PlayerPreview.class::cast).findFirst().orElseThrow();
+            if(current.animation!=previous)throw new IllegalStateException("Redraw or resize rerolled the animation");
+            press(mc,"Settings");
+            if(mc.screen.children().stream().anyMatch(w->w instanceof AbstractButton b && b.getMessage().getString().equals("Sprite animation")))
+                throw new IllegalStateException("Settings contains an animation picker");
+            press(mc,"Home");
             if(field(sprite,"target")!=null)throw new IllegalStateException("Leaving Home retained its atlas");
             phase++;
-        }else if(phase==3 && mc.screen instanceof PlayerPoseScreen){
-            if(PlayerPose.selected()!=PlayerPose.STILL || cell!=0)throw new IllegalStateException("Still did not freeze");
-            PhoneUiSmoke.verifyLayout(mc);press(mc,"Sleepy");phase++;
-        }else if(phase==4 && mc.screen instanceof PlayerPoseScreen){
-            if(PlayerPose.selected()!=PlayerPose.STRETCH)throw new IllegalStateException("Sleepy not selected");
-            atlas(target);Screenshot.grab(mc.gameDirectory,"sprite-animation-picker.png",mc.getMainRenderTarget(),ignored->{});
-            press(mc,"Back");press(mc,"Home");
-            if(field(sprite,"target")!=null)throw new IllegalStateException("Leaving Settings retained its atlas");
+        }else if(phase==3){
+            if(preview.animation==previous)throw new IllegalStateException("Settings return repeated the previous animation");
+            previous=preview.animation;
+            press(mc,"ID");
+            press(mc,"Back");
             phase++;
-        }else if(phase==5 && mc.screen instanceof PhoneScreen){
-            if(initialHash==atlas(target) || PlayerPose.selected()!=PlayerPose.STRETCH)
-                throw new IllegalStateException("The selected animation did not reach Home");
-            Screenshot.grab(mc.gameDirectory,"home-sprite.png",mc.getMainRenderTarget(),ignored->{});
+        }else if(phase==4){
+            if(preview.animation==previous)throw new IllegalStateException("External app return repeated the previous animation");
+            previous=preview.animation;
             mc.setScreen(null);
             if(field(sprite,"target")!=null)throw new IllegalStateException("Closing Home retained the atlas");
+            net.minecraft.client.KeyMapping.click(mc.options.keyUse.getKey());
+            phase++;
+        }else if(phase==5){
+            if(preview.animation==previous)throw new IllegalStateException("Reopening the phone repeated the previous animation");
+            Screenshot.grab(mc.gameDirectory,"home-sprite-"+java.time.LocalDate.now()+".png",mc.getMainRenderTarget(),ignored->{});
+            mc.setScreen(null);
             Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),
-                    "PASS: animated framebuffer pixels with Minecraft distortion disabled; Still selectable; four skin frames; zero extra player model renders over 60 warm frames; drag rotates; Sleepy selected in Settings plays on Home; both atlases released.");
+                    "PASS: animated framebuffer pixels; four cached skin frames; zero extra player model renders over 60 warm frames; drag rotates; resize and redraw keep the loop; returning from Settings, ID and reopening the phone choose different animations; no animation picker.");
             return true;
         }
         return false;

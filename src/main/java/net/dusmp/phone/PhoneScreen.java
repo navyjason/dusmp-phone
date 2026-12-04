@@ -113,6 +113,8 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
     private final PhoneThumbs thumbs=new PhoneThumbs();
     private final HomePhoto homePhoto=new HomePhoto();
     private HomeLayout homeLayout;
+    private static PlayerPose lastHomeAnimation;
+    private PlayerPose homeAnimation;
     private PlayerPreview homePlayer;
     private final ArrayDeque<Long> pages=new ArrayDeque<>();
     private final PhoneScroll motion=new PhoneScroll();
@@ -152,7 +154,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
     private int composerExtra;
     private List<net.minecraft.util.FormattedCharSequence> detailWrapped=List.of();
     PhoneScreen(String page) { super(Component.literal(page.equals("Conversation")?"Chat":"DuOS")); this.page=routePage(page); origin=this.page; }
-    static void clearSession() {drafts.clear();attempts.clear();teamDrafts.clear();pendingGlobal=null;lastGlobalAttempt=0;}
+    static void clearSession() {lastHomeAnimation=null;drafts.clear();attempts.clear();teamDrafts.clear();pendingGlobal=null;lastGlobalAttempt=0;}
     static void chat(String thread) {
         Handset.mc.setScreen(chatEntry(thread,""));
     }
@@ -546,7 +548,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
         }));
     }
     @Override public void removed() {
-        releaseHomePlayer();remember();releasePicture();thumbs.clear();homePhoto.removed();
+        homeAnimation=null;releaseHomePlayer();remember();releasePicture();thumbs.clear();homePhoto.removed();
         generation++;loading=false;reading=false;started=false;
     }
     private void releaseHomePlayer() {
@@ -556,7 +558,9 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
         if(picture!=null) {Handset.mc.getTextureManager().release(picture); picture=null;}
     }
     private void go(String next) {
-        next=routePage(next);if(!next.equals("Home"))releaseHomePlayer();socialRefresh=false;popupRow=null;popupButtons.clear();
+        next=routePage(next);
+        if(!next.equals("Home")){homeAnimation=null;releaseHomePlayer();}
+        socialRefresh=false;popupRow=null;popupButtons.clear();
         if(next.equals("Home")){storyQuery="";storySearchText="";}
         if(!next.equals("Quack"))searchAt=0;
         remember(); releasePicture();
@@ -765,9 +769,13 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
         if(page.equals("Home")) {
             homeLayout=HomeLayout.fit(w,h,AppTile.App.values().length);
             var player=homeLayout.player();
+            if(homeAnimation==null){
+                homeAnimation=PlayerPose.drawAfter(lastHomeAnimation);
+                lastHomeAnimation=homeAnimation;
+            }
             if(homePlayer==null || homePlayer.getWidth()!=player.width() || homePlayer.getHeight()!=player.height()){
                 releaseHomePlayer();
-                homePlayer=new PlayerPreview(x+player.left(),y+player.top(),player.width(),player.height());
+                homePlayer=new PlayerPreview(x+player.left(),y+player.top(),player.width(),player.height(),homeAnimation);
             }
             else homePlayer.setPosition(x+player.left(),y+player.top());
             addRenderableWidget(homePlayer);
@@ -846,7 +854,6 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                 PhonePreferences.EFFECTS.set(!effects);PhonePreferences.SPEC.save();drawControls();
             });
             setting("Phone appearance",5,SettingTile.Icon.PALETTE,false,false,()->minecraft.setScreen(new PhoneColors(this)));
-            setting("Sprite animation",6,SettingTile.Icon.POSE,false,false,()->minecraft.setScreen(new PlayerPoseScreen(this)));
         } else if(page.equals("Calls")){
             socialTabs();
             if(Calls.active()){
@@ -1656,13 +1663,18 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
         }
         return super.mouseReleased(mx,my,btn);
     }
-    private void renderHomePhoto(GuiGraphics g,int mx,int my){
-        var box=homeLayout.photo();
+    private void frameHomeWidget(GuiGraphics g,net.minecraft.client.gui.navigation.ScreenRectangle box){
         int left=x+box.left(),top=y+box.top();
         DuOsTheme.cut(g,left-1,top-1,box.width()+2,box.height()+2,1,DuOsTheme.LINE);
+        g.fill(left,top,left+box.width(),top+box.height(),DuOsTheme.SURFACE);
+    }
+    private void renderHomeWidgets(GuiGraphics g,int mx,int my){
+        frameHomeWidget(g,homeLayout.player());
+        var box=homeLayout.photo();
+        frameHomeWidget(g,box);
+        int left=x+box.left(),top=y+box.top();
         var thumb=homePhoto.image();
         if(thumb!=null){thumb.cover(g,left,top,box.width(),box.height());return;}
-        g.fill(left,top,left+box.width(),top+box.height(),DuOsTheme.SURFACE);
         int icon=Math.min(16,Math.min(box.width(),box.height())/2);
         DuOsTheme.icon(g,AppTile.App.GALLERY,left+(box.width()-icon)/2,top+(box.height()-icon)/2,icon);
         if(mx>=left && mx<left+box.width() && my>=top && my<top+box.height())
@@ -1692,7 +1704,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             DuOsTheme.handset(g,x,y,w,h,page.equals("Home"));
             if(page.equals("Home")){
                 DuOsTheme.launcher(g,x,y,w,Handset.myNumber,readError?status:"",mx,my);
-                renderHomePhoto(g,mx,my);
+                renderHomeWidgets(g,mx,my);
             }
             else if(page.equals("Conversation"))socialSurface(g);
             else DuOsTheme.title(g,x,y,w,heading,DuOsTheme.appFor(page.equals("Form")?formOrigin:page,photoBack),headerTools>0?headerTools*21:page.equals("Photo")?55:0);

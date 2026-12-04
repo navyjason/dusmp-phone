@@ -554,23 +554,22 @@ public final class PhoneUiSmoke {
             case 3 -> {
                 waitFor(mc.screen instanceof PhoneScreen && !Handset.myNumber.isEmpty());
                 homeTexture(mc);
-                initialHomePose=PlayerPose.selected();
+                initialHomePose=widgets(mc,PlayerPreview.class).getFirst().animation;
                 verifyLayout(mc);
                 screenshot(mc,"home-clocks-compact");
-                press(mc,"Settings");press(mc,"Sprite animation");
+                press(mc,"Settings");
             }
             case 4 -> {
-                for (String label:List.of("Breathe","Wave","Sparkle","Tiptoe","Hop","Sleepy","Kick","Sway","Still")) button(mc,label);
-                verifyLayout(mc);press(mc,"Wave");
+                if(hasButton(mc,"Sprite animation"))throw new IllegalStateException("Animation picker in Settings");
+                verifyLayout(mc);press(mc,"Home");
             }
             case 5 -> {
-                if (!PlayerPose.selected().label.equals("Wave")) throw new IllegalStateException("Wave did not select");
-                initialPortrait=portraitPixels(mc,widgets(mc,PlayerPreview.class).getFirst());
-                screenshot(mc,"wave-191");press(mc,"Hop");
+                var preview=widgets(mc,PlayerPreview.class).getFirst();
+                if(preview.animation==initialHomePose)throw new IllegalStateException("Repeated Home animation");
+                chosenHomePose=preview.animation;
+                portraitPixels(mc,preview);
             }
             case 6 -> {
-                changedPixels(initialPortrait,portraitPixels(mc,widgets(mc,PlayerPreview.class).getFirst()));
-                screenshot(mc,"cheer-191");press(mc,"Back");press(mc,"Home");
                 long win=mc.getWindow().getWindow();
                 GLFW.glfwSetWindowSize(win,1188,932);GLFW.glfwPollEvents();
                 mc.options.guiScale().set(3);mc.resizeDisplay();
@@ -608,9 +607,8 @@ public final class PhoneUiSmoke {
                 waitFor(!widgets(mc,ParagraphField.class).isEmpty());
                 if (!onlineDm.equals(PhoneScreen.str(((PhoneScreen)mc.screen).clipDestination(),"thread")))
                     throw new IllegalStateException("Number entry opened a different conversation");
-                PhonePreferences.PLAYER_POSE.set(initialHomePose);PhonePreferences.SPEC.save();
                 Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),"PASS phone 1.9.1\n"
-                    +"Home at 900x630 and 1188x932, eight available poses, Wave and Cheer visibly distinct.\n"
+                    +"Home at 900x630 and 1188x932, returning from Settings selected a different sprite animation.\n"
                     +"Online non-contact selected from New Chat received the DM. Number entry reopened the same conversation.");
                 step=-1;mc.stop();
             }
@@ -628,8 +626,7 @@ public final class PhoneUiSmoke {
                 if(ids.size()!=1)throw new IllegalStateException("Home photo rerolled on entry: "+ids);
                 firstHomeAsset=ids.getFirst();
                 firstHomeWidth=window.getWidth();firstHomeHeight=window.getHeight();
-                initialHomePose=PlayerPose.selected();
-                chosenHomePose=initialHomePose==PlayerPose.WAVE?PlayerPose.STRIDE:PlayerPose.WAVE;
+                initialHomePose=widgets(mc,PlayerPreview.class).getFirst().animation;
                 verifyLayout(mc);
                 var preview=widgets(mc,PlayerPreview.class).getFirst();
                 initialPortrait=portraitPixels(mc,preview);
@@ -645,20 +642,16 @@ public final class PhoneUiSmoke {
                 dragPixels=changedPixels(initialPortrait,turnedPortrait);
                 if(!mc.screen.keyPressed(GLFW.GLFW_KEY_LEFT,0,0) || !mc.screen.keyPressed(GLFW.GLFW_KEY_RIGHT,0,0))
                     throw new IllegalStateException("Keyboard rotation inaccessible");
-                press(mc,"Settings");press(mc,"Sprite animation");
-                if(!(mc.screen instanceof PlayerPoseScreen))throw new IllegalStateException("Missing native pose selector");
-                verifyLayout(mc);press(mc,chosenHomePose.label);
+                press(mc,"Settings");
             }
             case 5 -> {
-                if(PlayerPose.selected()!=chosenHomePose)throw new IllegalStateException("Pose selection was lost");
-                var config=mc.gameDirectory.toPath().resolve("config/dusmp_phone-client.toml");
-                waitFor(Files.exists(config) && Files.readString(config).lines().anyMatch(s->s.contains("homePlayerPose") && s.contains(chosenHomePose.name())));
-                screenshot(mc,"player-pose-"+chosenHomePose.name().toLowerCase(java.util.Locale.ROOT));
-                press(mc,"Back");press(mc,"Home");
+                verifyLayout(mc);press(mc,"Home");
             }
             case 6 -> {
                 if(homeTexture(mc)!=firstHomeTexture || !homeOpens(mc).equals(List.of(firstHomeAsset)))
                     throw new IllegalStateException("Returning from Settings rerolled the gallery photo");
+                chosenHomePose=widgets(mc,PlayerPreview.class).getFirst().animation;
+                if(chosenHomePose==initialHomePose)throw new IllegalStateException("Returning to Home repeated an animation");
                 posePixels=changedPixels(turnedPortrait,portraitPixels(mc,widgets(mc,PlayerPreview.class).getFirst()));
                 int newWidth=firstHomeWidth==960?1188:960;
                 int newHeight=newWidth==960?810:1032;
@@ -670,6 +663,7 @@ public final class PhoneUiSmoke {
                 verifyLayout(mc);
                 if(homeTexture(mc)!=firstHomeTexture || !homeOpens(mc).equals(List.of(firstHomeAsset)))
                     throw new IllegalStateException("Resizing rerolled the photo");
+                if(widgets(mc,PlayerPreview.class).getFirst().animation!=chosenHomePose)throw new IllegalStateException("Resize changed the animation");
                 portraitPixels(mc,widgets(mc,PlayerPreview.class).getFirst());
                 screenshot(mc,"home-widgets-"+window.getWidth()+"x"+window.getHeight());
                 mc.screen.keyPressed(GLFW.GLFW_KEY_ESCAPE,0,0);
@@ -684,12 +678,11 @@ public final class PhoneUiSmoke {
                 var ids=homeOpens(mc);
                 if(ids.size()!=2 || ids.get(0).equals(ids.get(1)) || firstHomeTexture==next)
                     throw new IllegalStateException("Reopening did not show a different private photo: "+ids);
-                if(PlayerPose.selected()!=chosenHomePose)throw new IllegalStateException("Opening the handset reset the pose");
+                if(widgets(mc,PlayerPreview.class).getFirst().animation==chosenHomePose)throw new IllegalStateException("Reopening repeated an animation");
                 screenshot(mc,"home-widgets-next-photo");
-                PhonePreferences.PLAYER_POSE.set(initialHomePose);PhonePreferences.SPEC.save();
                 Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),"PASS home widgets\n"
                     +"Native inventory portrait responded to drag through a control rebuild and arrow keys. Drag changed "+dragPixels
-                    +" framebuffer pixels, "+chosenHomePose.label+" changed "+posePixels+". Pose persisted to the client TOML and through reopening.\n"
+                    +" framebuffer pixels, "+chosenHomePose.label+" changed "+posePixels+". New visits selected different animations.\n"
                     +"Loaded private photo "+firstHomeAsset+" remained stable across Settings, redraw and resize. New opening rendered distinct photo "+ids.get(1)+".\n"
                     +"Home: "+firstHomeWidth+"x"+firstHomeHeight+" and "+window.getWidth()+"x"+window.getHeight()+".");
                 step=-1;mc.stop();

@@ -1,11 +1,12 @@
 package net.dusmp.phone;
 
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.HumanoidArm;
 
-/** The enum names are also the stored settings from the original pose picker. */
+/** Pixel loops used by the Home portrait. */
 enum PlayerPose {
     STAND("Breathe", 210, 0,0,1,2,2,3,1,0),
     WAVE("Wave", 145, 0,0,1,2,3,2,3,1,0),
@@ -14,8 +15,7 @@ enum PlayerPose {
     CHEER("Hop", 125, 0,0,1,2,3,2,1,0,0),
     STRETCH("Sleepy", 245, 0,1,2,3,3,2,1,0),
     KICK("Kick", 125, 0,0,1,2,2,3,1,0),
-    BALANCE("Sway", 180, 0,1,2,3,2,1),
-    STILL("Still", 1000, 0);
+    BALANCE("Sway", 180, 0,1,2,3,2,1);
 
     static final int FRAMES = 4;
     final String label;
@@ -28,8 +28,12 @@ enum PlayerPose {
         this.sequence = sequence;
     }
 
-    static PlayerPose selected() {
-        return PhonePreferences.SPEC.isLoaded() ? PhonePreferences.PLAYER_POSE.get() : STAND;
+    private static final PlayerPose[] LOOPS = values();
+
+    static PlayerPose drawAfter(PlayerPose previous) {
+        if (previous == null) return LOOPS[ThreadLocalRandom.current().nextInt(LOOPS.length)];
+        int choice = ThreadLocalRandom.current().nextInt(LOOPS.length - 1);
+        return LOOPS[choice < previous.ordinal() ? choice : choice + 1];
     }
 
     int frame(long elapsedNanos) {
@@ -62,7 +66,6 @@ enum PlayerPose {
         float lift = frame / 3f;
         float swing = switch (frame) { case 0 -> -1f; case 2 -> 1f; default -> 0f; };
         switch (this) {
-            case STILL -> { return; }
             case STAND -> {
                 model.head.xRot += .10f * lift;
                 model.head.zRot = .06f * swing;

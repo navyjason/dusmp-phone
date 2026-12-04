@@ -24,7 +24,6 @@ final class HomePlayerSprite implements AutoCloseable {
     private static final EquipmentSlot[] SLOTS=EquipmentSlot.values();
     private static final PlayerModelPart[] SKIN_PARTS=PlayerModelPart.values();
     private TextureTarget target;
-    private PlayerPose pose;
     private Appearance appearance;
     private long nextSample, nextTurn;
     private int angle, validFrames, cellWidth;
@@ -53,15 +52,13 @@ final class HomePlayerSprite implements AutoCloseable {
             nextSample=now+500_000_000L;
         }
         int direction=Math.floorMod(Math.round(yaw/15f),24);
-        PlayerPose selected=PlayerPose.selected();
-        if(target==null || selected!=pose)started=now;
-        if(target==null || changed || selected!=pose || (angle!=direction && now>=nextTurn)) {
+        if(target==null)started=now;
+        if(target==null || changed || (angle!=direction && now>=nextTurn)) {
             angle=direction;
-            pose=selected;
             validFrames=0;
             nextTurn=now+80_000_000L;
         }
-        currentFrame=selected.frame(now-started);
+        currentFrame=widget.animation.frame(now-started);
         if((validFrames & (1<<currentFrame))==0) {
             capture(graphics,widget,player,angle*15f,currentFrame);
             validFrames|=1<<currentFrame;
@@ -107,7 +104,7 @@ final class HomePlayerSprite implements AutoCloseable {
             var mc=Minecraft.getInstance();
             var isolated=new GuiGraphics(mc,mc.renderBuffers().bufferSource());
             widget.drawModel(isolated,player,cellWidth,HEIGHT,yaw,frame);
-            pose.drawAccent(isolated,cellWidth,frame);
+            widget.animation.drawAccent(isolated,cellWidth,frame);
             isolated.flush();
         } finally {
             RenderSystem.setProjectionMatrix(projection,sorting);

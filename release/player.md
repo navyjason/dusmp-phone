@@ -37,7 +37,7 @@ Open **Gallery** and select **Photos** or **Stickers**. Cropped and saved sticke
 
 On **Home**, your local time and the Minecraft time in your current dimension appear side by side. The local date sits below them. Your three-digit phone number sits beside the sound button. A photo from your personal gallery appears above the apps. Reopen the handset to see another photo if you have more than one. Returning to Home from an app keeps the current photo. Take a picture or import one in Gallery to fill an empty photo frame.
 
-Drag your Home sprite or focus it and use the arrow keys to turn it. Open **Settings → Sprite animation** to preview and select a loop. **Hop** jumps and lands, **Sparkle** adds a glint, and **Sleepy** nods off with little pixel Zs. Select **Still** for a motionless sprite.
+Your sprite appears in the frame beside your Gallery photo. Each time you enter Home it picks a different pixel animation. Drag the sprite, or focus it and use the arrow keys, to turn it while it plays.
 
 The handset uses its 4× GUI layout as the reference. A smaller Minecraft GUI scale gives you a smaller handset. Drag the top of the handset to move it in portrait. The oval key below the display returns to Home. Inside apps, the status bar shows signal strength, your local time and the Minecraft time in your current dimension. Hover the square icons in Settings for their names. In Appearance, the sun and moon buttons switch between light and dark swatches. Choose your primary and accent colours independently.
 

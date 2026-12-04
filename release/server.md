@@ -2,11 +2,11 @@
 
 ## Contact IDs and colours
 
-DuOS 1.14.0 requires the matching Network Service with contact name lookup, published card views and the card palette actions. The matching service stores a blurred 48 × 48 portrait background independently of the original Gallery photo. Both backends share card colours, optional field selections, sticker decorations and Quack mentions. Quack mentions use the existing mirror channel and notify only the tagged player’s linked Discord account. The service reads published fields from a central DuCard profile when one exists. For world-local DuCard installations, each backend supplies the fields and portrait the owner has published. A private profile, an unpublished field or an unavailable card stays private. Nearby ID offers require both players in the same dimension, within five blocks and in sight.
+DuOS 1.14.1 requires the matching Network Service with contact name lookup, published card views and the card palette actions. The matching service stores a blurred 48 × 48 portrait background independently of the original Gallery photo. Both backends share card colours, optional field selections, sticker decorations and Quack mentions. Quack mentions use the existing mirror channel and notify only the tagged player’s linked Discord account. The service reads published fields from a central DuCard profile when one exists. For world-local DuCard installations, each backend supplies the fields and portrait the owner has published. A private profile, an unpublished field or an unavailable card stays private. Nearby ID offers require both players in the same dimension, within five blocks and in sight.
 
 ## Shared Paybro and identity
 
-Install the matching DuOS Network Service, then DuOS 1.14.0 and the official economy mods on both backends. Use compatible Minecraft 1.21.1 builds on clients and servers. The linked economy and ID versions are minimums. [DuCurrency 1.4.1](https://github.com/arthoou/DuCurrency/releases) · [DuCommerce 1.1.0](https://github.com/arthoou/DuCommerce/releases) · [DuCard 1.0.1](https://github.com/arthoou/DuCard/releases)
+Install the matching DuOS Network Service, then DuOS 1.14.1 and the official economy mods on both backends. Use compatible Minecraft 1.21.1 builds on clients and servers. The linked economy and ID versions are minimums. [DuCurrency 1.4.1](https://github.com/arthoou/DuCurrency/releases) · [DuCommerce 1.1.0](https://github.com/arthoou/DuCommerce/releases) · [DuCard 1.0.1](https://github.com/arthoou/DuCard/releases)
 
 Create a private MariaDB database for the currency ledger. Give each backend its own database user with SELECT, INSERT, UPDATE, DELETE and CREATE on that database. Put the connection details in `config/dusmp-paybro.properties` on each Minecraft server, accessible only to its service account. Set `backend` to `islands` or `adventure` as appropriate. The phone's existing Network Service credentials authenticate backend requests to the linked Discord name directory. Paybro uses the Minecraft player attached to the request to select the wallet.
 
@@ -50,7 +50,7 @@ DuOS **1.9.1** adds the authenticated `recipients` read and allows the existing 
 
 For **DuOS 1.9.0**, deploy the Network Service with the Home photo selector before updating the player profile. The handset requests a single thumbnail through the authenticated `open` action with `homePhoto=true`. The service reads the requesting player's existing gallery index and stored thumbnails. This upgrade reuses the 1.8.0 database schema and proxy plugins.
 
-To check the upgrade, use a test player with at least two saved photos. Open the handset, enter an app, then return to Home. The photo should stay the same. Close and reopen the handset from the world and check that a different photo appears. An empty gallery shows the Gallery icon. The selected player pose is saved in that Minecraft client profile.
+To check the upgrade, use a test player with at least two saved photos. Open the handset, enter an app, then return to Home. The photo should stay the same. Close and reopen the handset from the world and check that a different photo appears. An empty gallery shows the Gallery icon.
 
 DuOS 1.4.0 uses the Network Service's message-edit and Quack search and contact actions. Deploy the service with `phone_stories.py` and SQLite FTS5 support. Back up the database before startup. Migration 6 indexes existing captions, authors and hashtags. The 1.4.0 client uses the same game and proxy channels as 1.3.0.
 
