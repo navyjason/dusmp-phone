@@ -8,25 +8,23 @@ Use **Send** and **Activity** at the bottom of Paybro. The small house between t
 
 Paybro follows your DuOS colour choices. The gold card shows your balance. Scroll down in **Activity** to load older transfers and shop purchases. Select a payment to view or copy its receipt. Back returns you to the same place in the list. Visit DuCommerce shops in the world to make purchases.
 
-Open **ID** to see your card and portrait. Tap the card to flip it and read the back. Choose which details to show and place up to three faded Gallery stickers behind the text. Your portrait and name always appear on an available card. Use its palette to choose the card’s base and trim from the DuOS colours. To show your public card, face a nearby player and use **Show ID**. The recipient can click the invitation to view it.
+Open **ID** to see your card and portrait. Tap the card to flip it and read the back. Choose which details to show and place up to three faded Gallery stickers behind the text. Your portrait and name always appear on an available card. Select **Portrait background** and choose a Gallery thumbnail to frame your portrait with a blurred photo. Open the picker again and select **Remove background** to clear it. People viewing your ID see only the blurred copy. Use its palette to choose the card’s base and trim from the DuOS colours. To show your public card, face a nearby player and use **Show ID**. The recipient can click the invitation to view it.
 
 In **Contacts**, use **Add contact** and enter a player’s DuSMP display name or three-digit number. If several players share a name, use their number. Select a contact to read the fields they have published on their ID. Back opens the usual contact actions. **My ID** opens your own document.
 
 Tag a player in a Quack caption or comment with **@name** or **@123**. For a display name with spaces, use **@{Meadow Jay}**. Tags appear in the Quack mentions inbox, and linked players receive a mention in the Quack Discord channel. DuSocial shows its own red unread badges.
 
-The Home screen displays your current skin and pose as a pixel sprite. Drag it to rotate.
-
 At Minecraft GUI scales 1 and 2, the handset keeps its 3× size wherever the window can fit it. Minecraft’s HUD keeps its selected scale.
 
-Install the matching DuCurrency 1.4.1, DuCommerce 1.1.0 and DuCard 1.0.1 jars
+Install DuCurrency 1.4.1 or later, DuCommerce 1.1.0 or later and DuCard 1.0.1 or later
 alongside DuOS. DuCurrency's old balance overlay is removed; its coin appears
 beside the available balance inside Paybro.
 
 This kit contains the DuOS handset, Camerapture and Plasmo Voice for the Minecraft 1.21.1 NeoForge profile on Java 21.
 
 1. Close Minecraft. Open the `mods` directory in the DuSMP profile you use to play.
-2. Move any previous `dusmp-phone-1.21.1-*.jar` and the standalone `HatsRenewed-21.1.3-mc1.21.1-neoforge.jar` out of `mods`. DuOS now supplies Hats Renewed. Leave the pack’s Architectury API 13.x installed. Your existing Hats settings, favourites and collections carry forward.
-3. Copy the three jars from this archive's `mods` directory into the profile's `mods`. Keep one copy apiece of DuOS, Camerapture 1.10.12 and Plasmo Voice 2.1.17. Disable Slate Chat and Simple Voice Chat in this profile. Keep the existing Slate team, multiplayer and core mods and DuSMP Chat Tabs.
+2. Move any previous `dusmp-phone-1.21.1-*.jar` and the standalone `HatsRenewed-21.1.3-mc1.21.1-neoforge.jar` out of `mods`. DuOS now supplies Hats Renewed. Leave Architectury API 13 or later for Minecraft 1.21.1 installed. Your existing Hats settings, favourites and collections carry forward.
+3. Copy the three jars from this archive's `mods` directory into the profile's `mods`. Keep one copy of each mod. If the pack already has a newer compatible Camerapture or Plasmo Voice for Minecraft 1.21.1, keep that version. Disable Slate Chat and Simple Voice Chat in this profile. Keep the existing Slate team, multiplayer and core mods and DuSMP Chat Tabs.
 4. Relaunch the DuSMP profile. Press `T` for Global and Team or `/` for commands. Press `0` and right-click to open DuOS. Open **DuSocial** for chats and calls. **Settings → Voice settings** opens the device controls and microphone test.
 
 Global includes ordinary Minecraft and mod announcements, including deaths relayed from another server. These messages keep the sender name and colours supplied by the server. Global and Team are quiet. Discord senders appear with their username, and the phone keeps its own message sounds. Global and Team show source prefixes such as [Islands], [Adventure] and [Discord] in DuSMP gold. A player’s team tag uses its Slate team colour. The HUD uses the accent from your Slate settings for its controls.
@@ -39,7 +37,7 @@ Open **Gallery** and select **Photos** or **Stickers**. Cropped and saved sticke
 
 On **Home**, your local time and the Minecraft time in your current dimension appear side by side. The local date sits below them. Your three-digit phone number sits beside the sound button. A photo from your personal gallery appears above the apps. Reopen the handset to see another photo if you have more than one. Returning to Home from an app keeps the current photo. Take a picture or import one in Gallery to fill an empty photo frame.
 
-Drag your player model left or right to rotate it. With the model focused, the left and right arrow keys also turn it. Choose **Settings → Player pose** to use **Stand**, **Wave**, **Point**, **Stride**, **Cheer**, **Stretch**, **Kick** or **Balance** for your Home preview.
+Drag your Home sprite or focus it and use the arrow keys to turn it. Open **Settings → Sprite animation** to preview and select a loop. **Hop** jumps and lands, **Sparkle** adds a glint, and **Sleepy** nods off with little pixel Zs. Select **Still** for a motionless sprite.
 
 The handset uses its 4× GUI layout as the reference. A smaller Minecraft GUI scale gives you a smaller handset. Drag the top of the handset to move it in portrait. The oval key below the display returns to Home. Inside apps, the status bar shows signal strength, your local time and the Minecraft time in your current dimension. Hover the square icons in Settings for their names. In Appearance, the sun and moon buttons switch between light and dark swatches. Choose your primary and accent colours independently.
 

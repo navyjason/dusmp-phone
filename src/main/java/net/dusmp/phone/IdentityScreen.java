@@ -27,7 +27,7 @@ import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 /** The active handset frames a personal DuCard or another holder's published document. */
 final class IdentityScreen extends Screen implements PhoneWindow.Surface {
     private static final ResourceLocation ACTIONS=ResourceLocation.fromNamespaceAndPath(PhoneMod.ID,"textures/gui/id_actions.png");
-    private enum Page { CARD, COLOURS, FIELDS, STICKERS }
+    private enum Page { CARD, COLOURS, FIELDS, STICKERS, BACKDROP }
     private static final List<String> KEYS=List.of("name","nationality","age","gender","pronouns","sexuality","nickname","personality","biography","history");
     private record Offer(JsonObject card,long expires,net.minecraft.client.multiplayer.ClientPacketListener connection) {}
     private static final LinkedHashMap<String,Offer> offers=new LinkedHashMap<>();
@@ -42,17 +42,19 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
     private int x,y,w,h,scroll,total;
     private float unit,uw,uh,top;
     private ResourceLocation photo;
+    private PhoneThumbs.Thumb backdrop;
     private static final long FLIP_NANOS=320_000_000L;
     private float flipStart;
     private long flipAt;
     private boolean back,designReady,libraryLoading,libraryEnded;
+    private Page libraryPage=Page.STICKERS;
     private final Set<String> available=new LinkedHashSet<>(),visible=new LinkedHashSet<>();
     private final Map<String,PhoneThumbs.Thumb> art=new LinkedHashMap<>();
     private final List<String> decorations=new ArrayList<>();
     private final List<JsonObject> library=new ArrayList<>();
     private final PhoneThumbs thumbnails=new PhoneThumbs();
     private final Map<String,List<FormattedCharSequence>> wrappedDetails=new HashMap<>();
-    private int stickerPage;
+    private int pickerPage,libraryGeneration;
     private static final int PAGE_SIZE=9;
 
     private IdentityScreen(Screen parent,String target,String holder,boolean owner){
@@ -100,10 +102,11 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
                     if(b.isFocused())g.renderOutline(b.getX(),b.getY(),b.getWidth(),b.getHeight(),DuOsTheme.MINT);
                 }).setTooltip(null);
                 if(owner){
-                    float first=(uw-78)/2;
-                    icon(first,uh-26,22,4,"id_colours",false,()->page(Page.COLOURS));
-                    icon(first+28,uh-26,22,3,"id_fields",false,()->page(Page.FIELDS));
-                    icon(first+56,uh-26,22,-1,"id_stickers",false,()->page(Page.STICKERS));
+                    float first=(uw-96)/2;
+                    icon(first,uh-26,21,4,"id_colours",false,()->page(Page.COLOURS));
+                    icon(first+25,uh-26,21,3,"id_fields",false,()->page(Page.FIELDS));
+                    icon(first+50,uh-26,21,-1,"id_stickers",false,()->page(Page.STICKERS));
+                    icon(first+75,uh-26,21,-2,"id_backdrop",false,()->page(Page.BACKDROP));
                 }
                 if(back && !PhoneScreen.str(profile,"uuid").isBlank())
                     icon(uw-22,top+2,15,5,"registration_copy",false,()->{
@@ -112,7 +115,7 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
             }
             case COLOURS -> paletteControls();
             case FIELDS -> fieldControls();
-            case STICKERS -> stickerControls();
+            case STICKERS, BACKDROP -> pickerControls();
         }
     }
     private float cardHeight(){return Math.min((uw-12)*.69f,uh-top-54);}
@@ -123,8 +126,14 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
         long now=System.nanoTime();flipStart=progress(now);flipAt=now;back=!back;scroll=0;rebuildWidgets();
     }
     private void page(Page next){
-        page=next;scroll=0;status="";rebuildWidgets();
-        if(next==Page.STICKERS && library.isEmpty() && !libraryEnded)loadStickers();
+        page=next;scroll=0;status="";
+        boolean picker=next==Page.STICKERS || next==Page.BACKDROP;
+        if(picker && libraryPage!=next){
+            libraryPage=next;libraryGeneration++;libraryLoading=false;libraryEnded=false;
+            library.clear();thumbnails.clear();pickerPage=0;
+        }
+        rebuildWidgets();
+        if(picker && library.isEmpty() && !libraryEnded)loadLibrary();
     }
     private void refresh(){
         loading=true;status=tr("dusmp_phone.id_loading");rebuildWidgets();
@@ -151,7 +160,7 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
         if(!data.has("visible") || !data.has("fields")){
             status=data.has("error")?PhoneI18n.error(PhoneScreen.str(data,"error")):tr("dusmp_phone.id_public_unavailable");
         }else if(data.has("complete") && !data.get("complete").getAsBoolean()){
-            ready=false;designReady=false;fields=new JsonObject();releasePhoto();releaseArt();decorations.clear();
+            ready=false;designReady=false;fields=new JsonObject();releasePhoto();releaseBackdrop();releaseArt();decorations.clear();
             status=tr("dusmp_phone.id_incomplete");
         }else{
             ready=true;
@@ -159,7 +168,7 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
             available.clear();available.addAll(strings(data,"availableFields"));visible.clear();visible.addAll(strings(data,"visible"));
             fields=data.getAsJsonObject("fields");
             if(!PhoneScreen.str(data,"name").isBlank())holder=PhoneScreen.str(data,"name");
-            designReady=true;status="";readColours(data);loadPhoto(PhoneScreen.str(fields,"photo"));loadArt(data);
+            designReady=true;status="";readColours(data);loadPhoto(PhoneScreen.str(fields,"photo"));loadArt(data);loadBackdrop(data);
         }
         rebuildWidgets();
     }
@@ -181,7 +190,7 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
         if(!PhoneScreen.str(data,"name").isBlank())holder=PhoneScreen.str(data,"name");
         status=data.has("error")?PhoneI18n.error(PhoneScreen.str(data,"error")):ready?"":tr(owner?"dusmp_phone.id_incomplete":"dusmp_phone.id_public_unavailable");
         if(data.has("available") && !data.get("available").getAsBoolean())status=tr("dusmp_phone.id_unavailable");
-        readColours(data);scroll=0;loadPhoto(PhoneScreen.str(fields,"photo"));if(!owner)loadArt(data);rebuildWidgets();
+        readColours(data);scroll=0;loadPhoto(PhoneScreen.str(fields,"photo"));if(!owner){loadArt(data);loadBackdrop(data);}rebuildWidgets();
     }
     private void showNearby(){
         if(!(minecraft.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof Player other)){
@@ -210,19 +219,21 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
             });b.active=!required && !changing;
         }
     }
-    private void loadStickers(){
+    private void loadLibrary(){
         if(libraryLoading || libraryEnded)return;
         var q=new JsonObject();if(!library.isEmpty())q.addProperty("before",library.getLast().get("seq").getAsLong());
         libraryLoading=true;
-        Handset.request("stickers",q,r->{
-            libraryLoading=false;if(Handset.mc.screen!=this)return;
+        int generation=libraryGeneration;
+        Handset.request(libraryPage==Page.BACKDROP?"gallery":"stickers",q,r->{
+            if(Handset.mc.screen!=this || generation!=libraryGeneration)return;
+            libraryLoading=false;
             if(r.has("assets")){
                 var items=r.getAsJsonArray("assets");
                 libraryEnded=items.size()<25;
                 for(var item:items)library.add(item.getAsJsonObject());
-                stickerPage=Math.min(stickerPage,Math.max(0,(library.size()-1)/PAGE_SIZE));status="";
+                pickerPage=Math.min(pickerPage,Math.max(0,(library.size()-1)/PAGE_SIZE));status="";
             }else{
-                stickerPage=Math.min(stickerPage,Math.max(0,(library.size()-1)/PAGE_SIZE));status=PhoneI18n.error(PhoneScreen.str(r,"error"));
+                pickerPage=Math.min(pickerPage,Math.max(0,(library.size()-1)/PAGE_SIZE));status=PhoneI18n.error(PhoneScreen.str(r,"error"));
             }
             rebuildWidgets();
         });
@@ -235,32 +246,55 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
         }
         saveDesign(visible,selected);
     }
-    private void stickerControls(){
+    private void setBackdrop(String id){
+        if(changing || !designReady)return;
+        changing=true;rebuildWidgets();
+        var q=new JsonObject();q.addProperty("asset",id);
+        Handset.request("id_backdrop",q,r->{
+            changing=false;
+            if(Handset.mc.screen!=this)return;
+            acceptDesign(r);
+            if(!r.has("error") && ready && page==Page.BACKDROP){
+                back=false;flipStart=0;flipAt=System.nanoTime();page(Page.CARD);
+            }
+        });
+    }
+    private void pickerControls(){
         if(!designReady){icon(uw/2-9,top+42,18,6,"retry",false,this::readDesign);return;}
         float side=Math.min(26,Math.min((uw-20)/3,(uh-top-59)/3)),left=(uw-3*(side+3)+3)/2;
-        for(int i=0;i<decorations.size();i++){
+        boolean gallery=page==Page.BACKDROP;
+        if(gallery && backdrop!=null){
+            String label=tr("dusmp_phone.id_remove_backdrop");
+            button(8,top+2,uw-16,16,label,()->setBackdrop(""),(g,b)->{
+                panel(g,b,controlFill(b,false));backdrop.draw(g,b.getX()+2,b.getY()+2,b.getHeight()-4,b.getHeight()-4);
+                text(g,label,27,top+7,uw-38,.68f,DuOsTheme.PAPER);
+            }).active=!changing;
+        }
+        if(!gallery)for(int i=0;i<decorations.size();i++){
             String id=decorations.get(i);var sticker=art.get(id);
             button(uw/2-27+i*19,top+3,16,16,tr("dusmp_phone.id_remove_sticker"),()->selectSticker(id),(g,b)->{
                 panel(g,b,controlFill(b,true));if(sticker!=null)sticker.draw(g,b.getX()+2,b.getY()+2,b.getWidth()-4,b.getHeight()-4);
             }).active=!changing;
         }
-        for(int i=0;i<PAGE_SIZE && stickerPage*PAGE_SIZE+i<library.size();i++){
-            var item=library.get(stickerPage*PAGE_SIZE+i);String id=PhoneScreen.str(item,"id"),name=PhoneScreen.str(item,"title");
-            boolean selected=decorations.contains(id);
-            button(left+i%3*(side+3),top+23+i/3*(side+3),side,side,name,()->selectSticker(id),(g,b)->{
+        for(int i=0;i<PAGE_SIZE && pickerPage*PAGE_SIZE+i<library.size();i++){
+            var item=library.get(pickerPage*PAGE_SIZE+i);String id=PhoneScreen.str(item,"id"),name=PhoneScreen.str(item,"title");
+            boolean selected=!gallery && decorations.contains(id);
+            button(left+i%3*(side+3),top+23+i/3*(side+3),side,side,name,()->{
+                if(gallery)setBackdrop(id);else selectSticker(id);
+            },(g,b)->{
                 panel(g,b,controlFill(b,selected));thumbnails.loadVisible(id);
                 var thumb=thumbnails.get(id);
                 if(thumb!=null)thumb.draw(g,b.getX()+2,b.getY()+2,b.getWidth()-4,b.getHeight()-4);
-                else ChatHudStyle.Icon.STICKER.draw(g,b.getX()+(b.getWidth()-7)/2,b.getY()+(b.getHeight()-7)/2,DuOsTheme.MUTED);
+                else (gallery?ChatHudStyle.Icon.PHOTO:ChatHudStyle.Icon.STICKER).draw(g,b.getX()+(b.getWidth()-7)/2,b.getY()+(b.getHeight()-7)/2,DuOsTheme.MUTED);
                 if(selected)g.fill(b.getX()+2,b.getBottom()-2,b.getRight()-2,b.getBottom()-1,DuOsTheme.MINT);
             }).active=!changing;
         }
         float mid=uw/2;
-        if(stickerPage>0)toggle(6,uh-18,mid-8,"previous",false,()->{stickerPage--;rebuildWidgets();});
-        if((stickerPage+1)*PAGE_SIZE<library.size() || (!libraryEnded && !libraryLoading)){
+        if(pickerPage>0)toggle(6,uh-18,mid-8,"previous",false,()->{pickerPage--;rebuildWidgets();});
+        if((pickerPage+1)*PAGE_SIZE<library.size() || (!libraryEnded && !libraryLoading)){
             toggle(mid+2,uh-18,mid-8,"next",false,()->{
-                stickerPage++;
-                if(!libraryEnded && (stickerPage+1)*PAGE_SIZE>library.size())loadStickers();
+                pickerPage++;
+                if(!libraryEnded && (pickerPage+1)*PAGE_SIZE>library.size())loadLibrary();
                 rebuildWidgets();
             });
         }
@@ -300,6 +334,14 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
         releasePhoto();var texture=texture(value,192,16384,"ducard-document");if(texture!=null)photo=texture.texture();
     }
     private void releasePhoto(){if(photo!=null && minecraft!=null)minecraft.getTextureManager().release(photo);photo=null;}
+    private void loadBackdrop(JsonObject data){
+        releaseBackdrop();
+        if(ready)backdrop=texture(PhoneScreen.str(data,"backdrop"),48,3072,"ducard-backdrop");
+    }
+    private void releaseBackdrop(){
+        if(backdrop!=null && minecraft!=null)minecraft.getTextureManager().release(backdrop.texture());
+        backdrop=null;
+    }
     private void loadArt(JsonObject data){
         releaseArt();decorations.clear();
         if(!data.has("stickers"))return;
@@ -327,7 +369,7 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
         }catch(Exception invalid){return null;}
     }
     private void releaseArt(){if(minecraft!=null)for(var item:art.values())minecraft.getTextureManager().release(item.texture());art.clear();}
-    @Override public void removed(){releasePhoto();releaseArt();thumbnails.clear();}
+    @Override public void removed(){releasePhoto();releaseBackdrop();releaseArt();thumbnails.clear();}
     private int px(float a){return x+5+Math.round(a*unit);}
     private int py(float a){return y+5+Math.round(a*unit);}
     private int sz(float a){return Math.max(1,Math.round(a*unit));}
@@ -358,7 +400,7 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
     }
     @Override public void render(GuiGraphics g,int mx,int my,float dt){
         DuOsTheme.handset(g,x,y,w,h);
-        String title=switch(page){case CARD->"identity";case COLOURS->"id_colours";case FIELDS->"id_fields";case STICKERS->"id_stickers";};
+        String title=switch(page){case CARD->"identity";case COLOURS->"id_colours";case FIELDS->"id_fields";case STICKERS->"id_stickers";case BACKDROP->"id_backdrop";};
         DuOsTheme.title(g,x,y,w,tr("dusmp_phone."+title),AppTile.App.ID,owner && ready && page==Page.CARD?20:0);
         if(ready){
             if(page==Page.CARD){
@@ -366,8 +408,9 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
                 text(g,tr("dusmp_phone."+flipKey()),9,cardTop()+cardHeight()+3,uw-18,.59f,DuOsTheme.MUTED);
             }else if(page==Page.FIELDS){
                 text(g,tr("dusmp_phone.id_field_hint"),6,top+3,uw-12,.68f,DuOsTheme.MUTED);
-            }else if(page==Page.STICKERS && library.isEmpty()){
-                text(g,tr("dusmp_phone."+(libraryLoading?"id_loading":"id_empty_stickers")),7,top+30,uw-14,.67f,DuOsTheme.MUTED);
+            }else if(page==Page.STICKERS || page==Page.BACKDROP){
+                if(page==Page.BACKDROP && backdrop==null)text(g,tr("dusmp_phone.id_backdrop_hint"),7,top+6,uw-14,.68f,DuOsTheme.MUTED);
+                if(library.isEmpty())text(g,tr("dusmp_phone."+(libraryLoading?"id_loading":page==Page.STICKERS?"id_empty_stickers":"id_empty_photos")),7,top+30,uw-14,.67f,DuOsTheme.MUTED);
             }
             if(!status.isBlank())text(g,status,7,page==Page.CARD?uh-35:uh-27,uw-14,.58f,DuOsTheme.MINT);
         }else paragraph(g,status,8,top+20,uw-16,.78f,DuOsTheme.MUTED);
@@ -399,12 +442,18 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
     private void renderFront(GuiGraphics g,float t,float ch,float cw,int stock,int ink){
         float pt=t+16,portrait=Math.min(38,Math.min(cw*.34f,ch-31));
         box(g,11,pt,portrait,portrait,DuOsTheme.mix(stock,ink,18));
-        if(photo!=null)g.blit(photo,px(12),py(pt+1),sz(portrait-2),sz(portrait-2),0,0,1,1,1,1);
+        int faceX=px(12),faceY=py(pt+1),faceSize=sz(portrait-2);
+        if(backdrop!=null){
+            backdrop.cover(g,faceX,faceY,faceSize,faceSize);
+            int margin=Math.max(1,Math.round(faceSize*.14f));
+            faceX+=margin;faceY+=margin;faceSize=Math.max(1,faceSize-2*margin);
+        }
+        if(photo!=null)g.blit(photo,faceX,faceY,faceSize,faceSize,0,0,1,1,1,1);
         else{
             String id=PhoneScreen.str(profile,"uuid");
-            if(minecraft.getConnection()!=null)PhoneHeads.draw(g,id,holder,px(12),py(pt+1),sz(portrait-2));
+            if(minecraft.getConnection()!=null)PhoneHeads.draw(g,id,holder,faceX,faceY,faceSize);
             else if(!id.isBlank())try{
-                PlayerFaceRenderer.draw(g,DefaultPlayerSkin.get(UUID.fromString(id)).texture(),px(12),py(pt+1),sz(portrait-2));
+                PlayerFaceRenderer.draw(g,DefaultPlayerSkin.get(UUID.fromString(id)).texture(),faceX,faceY,faceSize);
             }catch(IllegalArgumentException ignored){}
         }
         float l=15+portrait,r=uw-10-l;
@@ -455,7 +504,8 @@ final class IdentityScreen extends Screen implements PhoneWindow.Surface {
     private void icon(float l,float t,float side,int glyph,String key,boolean selected,Runnable run){
         button(l,t,side,side,tr("dusmp_phone."+key),run,(g,b)->{
             panel(g,b,controlFill(b,selected));int n=Math.max(7,b.getWidth()*2/3);
-            if(glyph<0)ChatHudStyle.Icon.STICKER.draw(g,b.getX()+(b.getWidth()-7)/2,b.getY()+(b.getHeight()-7)/2,DuOsTheme.accent());
+            if(glyph==-2)DuOsTheme.icon(g,AppTile.App.GALLERY,b.getX()+(b.getWidth()-n)/2,b.getY()+(b.getHeight()-n)/2,n);
+            else if(glyph<0)ChatHudStyle.Icon.STICKER.draw(g,b.getX()+(b.getWidth()-7)/2,b.getY()+(b.getHeight()-7)/2,DuOsTheme.accent());
             else g.blit(ACTIONS,b.getX()+(b.getWidth()-n)/2,b.getY()+(b.getHeight()-n)/2,n,n,glyph*12f,0f,12,12,84,12);
             if(selected)g.fill(b.getX()+3,b.getBottom()-2,b.getRight()-3,b.getBottom()-1,DuOsTheme.MINT);
         });

@@ -108,6 +108,11 @@ async def main():
                     and req.get("action") in ("open", "home")):
                 home_actor = actor
                 seed_home_gallery(actor, name)
+            if os.getenv("DUOS_ID_BACKDROP") and req.get("action")=="id_design_get" and home_actor is None:
+                from dusmp_service.phone_cards import publish
+                home_actor=actor
+                seed_home_gallery(actor,name)
+                publish(phone,actor,{"updatedMs":1,"fields":{"name":name}})
             if req.get("pauseForSmokeRespawn"):
                 time.sleep(4)
             team = str(uuid.uuid5(uuid.NAMESPACE_DNS, "dusmp-test-" + team_file.read_text().strip()))

@@ -4,11 +4,13 @@ DuOS is the DuSMP phone and chat mod for Minecraft 1.21.1 on NeoForge and Java 2
 
 Press **0** and right-click to open the phone. **DuSocial** handles DMs, groups, voice notes and calls across Islands and Adventure. **Camera** and **Gallery** share photos, **Quack** publishes posts, and **Hats** lets players wear and customize their collection. Press **T** for Global and Team chat or **/** for commands. [Player guide](release/player.md) · [Home screen](verification/handset-1.9.1/home.png)
 
+In DuOS 1.14.0, choose a pixel animation for your Home sprite in Settings, or choose a Gallery photo as the blurred background for your ID portrait. The same background appears when you show the card to someone else.
+
 ## Build
 
 In DuOS 1.13.0, Paybro uses your handset colours and opens directly to your shared wallet. Contacts can be added by display name and show the holder’s published digital ID. Players can choose card colours and present their own ID to a nearby player. Players can use their Discord display name on DuSMP or their three-digit phone number to receive a payment. Both servers use one balance and payment history per player. Paybro has Send and Activity below the balance card and Profile in the top-right corner. Activity scrolls through transfer and DuCommerce purchase receipts. The ID app displays the player's own DuCard. The ID flips to show the back and supports optional details and sticker decorations. Quack tags reach the phone and the tagged player’s linked Discord account.
 
-Install DuCurrency 1.4.1, DuCommerce 1.1.0 and DuCard 1.0.1 on the client and server for these integrations. Operators must configure the shared bank and the matching Network Service before opening Paybro. [Operator guide](release/server.md)
+On Minecraft 1.21.1, the minimum versions for the economy and ID integrations are DuCurrency 1.4.1, DuCommerce 1.1.0 and DuCard 1.0.1. The handset accepts newer versions of each mod. Operators must configure the shared bank and the matching Network Service before opening Paybro. [Operator guide](release/server.md)
 
 Install a Java 21 JDK. From the repository root run `./gradlew build` on Linux or macOS, or the following on Windows.
 

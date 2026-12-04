@@ -10,7 +10,7 @@ final class PhonePreferences {
     static final ModConfigSpec.ConfigValue<String> PRIMARY=builder.define("phonePrimary","BANANA");
     static final ModConfigSpec.ConfigValue<String> ACCENT=builder.define("phoneAccent","GOLD");
     static final ModConfigSpec.EnumValue<PlayerPose> PLAYER_POSE=builder
-            .comment("Pose of your player model on the phone home screen.")
+            .comment("Pixel animation of your player on the phone home screen.")
             .defineEnum("homePlayerPose",PlayerPose.STAND);
     static final ModConfigSpec.DoubleValue WINDOW_X=builder.defineInRange("phonePositionX",0.5,0.0,1.0);
     static final ModConfigSpec.DoubleValue WINDOW_Y=builder.defineInRange("phonePositionY",0.5,0.0,1.0);

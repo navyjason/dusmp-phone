@@ -2,67 +2,113 @@ package net.dusmp.phone;
 
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import java.nio.file.Files;
+import java.util.Arrays;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractButton;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
 @EventBusSubscriber(modid="dusmp_phone",value=Dist.CLIENT)
 public final class HomeSpriteSmoke {
-    private static int frames, startFrame, phase, initialHash;
-    private static long captureTime;
-    private static HomePlayerSprite sprite;
+    private static int frames, startFrame, phase, initialHash, screenHash, firstCell, renders, warmedRenders;
+    private static long deadline;
+    private static boolean changed;
     @SubscribeEvent public static void frame(ScreenEvent.Render.Post event) {
         if(event.getScreen() instanceof PhoneScreen)frames++;
     }
 
+    @SubscribeEvent public static void model(RenderLivingEvent.Pre<?,?> event) throws ReflectiveOperationException {
+        if(System.getenv("DUOS_HOME_SPRITE")==null || event.getEntity()!=Minecraft.getInstance().player)return;
+        var f=PlayerPreview.class.getDeclaredField("rendering");
+        f.setAccessible(true);
+        if(f.get(null)!=null)renders++;
+    }
     private static Object field(Object o,String name) throws ReflectiveOperationException {
         var f=o.getClass().getDeclaredField(name);
         f.setAccessible(true);
         return f.get(o);
     }
-    private static int[] sample(TextureTarget target) {
-        int transparent=0,painted=0,hash=1;
+    private static int atlas(TextureTarget target) {
+        int transparent=0,painted=0;
+        var hash=new int[PlayerPose.FRAMES];
         try(var image=new com.mojang.blaze3d.platform.NativeImage(target.width,target.height,false)){
             com.mojang.blaze3d.platform.GlStateManager._bindTexture(target.getColorTextureId());
             image.downloadTexture(0,false);
+            int width=target.width/PlayerPose.FRAMES;
             for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++){
                 int color=image.getPixelRGBA(x,y);
                 if((color>>>24)==0)transparent++;else painted++;
-                hash=31*hash+color;
+                hash[x/width]=31*hash[x/width]+color;
             }
         }
-        // Screenshot may leave its source bound for reading.
         Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
-        if(transparent<20 || painted<50)throw new IllegalStateException("Empty or opaque Home portrait "+transparent+"/"+painted);
-        return new int[]{hash,painted};
+        if(transparent<80 || painted<200 || Arrays.stream(hash).distinct().count()<3)
+            throw new IllegalStateException("Animation cells are empty or identical: "+Arrays.toString(hash));
+        return Arrays.hashCode(hash);
     }
+
+    private static void press(Minecraft mc,String label) {
+        var b=mc.screen.children().stream().filter(AbstractButton.class::isInstance).map(AbstractButton.class::cast)
+                .filter(button->button.getMessage().getString().equals(label)).findFirst().orElseThrow();
+        b.onPress();
+    }
+
     static boolean check(Minecraft mc) throws Exception {
-        if(!(mc.screen instanceof PhoneScreen) || frames<8)return false;
-        var preview=(PlayerPreview)mc.screen.children().stream().filter(PlayerPreview.class::isInstance).findFirst().orElseThrow();
-        sprite=(HomePlayerSprite)field(preview,"sprite");
+        if(deadline==0){
+            deadline=System.nanoTime()+45_000_000_000L;
+            mc.options.screenEffectScale().set(0d);
+            PhonePreferences.PLAYER_POSE.set(PlayerPose.STAND);
+            return false;
+        }
+        if(System.nanoTime()>deadline)throw new IllegalStateException("Timed out at sprite phase "+phase);
+        if(!(mc.screen instanceof PhoneScreen || mc.screen instanceof PlayerPoseScreen) || frames<8)return false;
+        var child=mc.screen.children().stream().filter(PlayerPreview.class::isInstance).findFirst();
+        if(child.isEmpty())return false;
+        var preview=(PlayerPreview)child.get();
+        var sprite=(HomePlayerSprite)field(preview,"sprite");
         var target=(TextureTarget)field(sprite,"target");
-        if(target==null)return false;
-        long last=(long)field(sprite,"nextTurn");
+        if(target==null || (int)field(sprite,"validFrames")!=(PlayerPose.selected()==PlayerPose.STILL?1:15))return false;
+        int cell=(int)field(sprite,"currentFrame");
         if(phase==0){
-            initialHash=sample(target)[0];
-            startFrame=frames;captureTime=last;phase++;
-        }else if(phase==1 && frames-startFrame>=60){
-            if(last!=captureTime)throw new IllegalStateException("Idle portrait rebuilt during "+(frames-startFrame)+" frames");
+            initialHash=atlas(target);
+            startFrame=frames;warmedRenders=renders;firstCell=cell;
+            screenHash=Arrays.hashCode(PhoneUiSmoke.portraitPixels(mc,preview));
+            phase++;
+        }else if(phase==1){
+            if(!changed && cell!=firstCell)changed=screenHash!=Arrays.hashCode(PhoneUiSmoke.portraitPixels(mc,preview));
+            if(!changed || frames-startFrame<60)return false;
+            if(renders!=warmedRenders || renders<4)throw new IllegalStateException("Warm model render counts: "+warmedRenders+" to "+renders);
             double x=preview.getX()+preview.getWidth()*.5,y=preview.getY()+preview.getHeight()*.5;
             mc.screen.mouseClicked(x,y,0);
             mc.screen.mouseDragged(x+20,y,0,20,0);
             mc.screen.mouseReleased(x+20,y,0);
             phase++;
-        }else if(phase==2 && last!=captureTime){
-            var turned=sample(target);
-            if(initialHash==turned[0])throw new IllegalStateException("Drag did not change sprite pixels");
+        }else if(phase==2 && renders>warmedRenders){
+            if(initialHash==atlas(target))throw new IllegalStateException("Drag did not change sprite pixels");
+            press(mc,"Settings");press(mc,"Sprite animation");press(mc,"Still");
+            if(field(sprite,"target")!=null)throw new IllegalStateException("Leaving Home retained its atlas");
+            phase++;
+        }else if(phase==3 && mc.screen instanceof PlayerPoseScreen){
+            if(PlayerPose.selected()!=PlayerPose.STILL || cell!=0)throw new IllegalStateException("Still did not freeze");
+            PhoneUiSmoke.verifyLayout(mc);press(mc,"Sleepy");phase++;
+        }else if(phase==4 && mc.screen instanceof PlayerPoseScreen){
+            if(PlayerPose.selected()!=PlayerPose.STRETCH)throw new IllegalStateException("Sleepy not selected");
+            atlas(target);Screenshot.grab(mc.gameDirectory,"sprite-animation-picker.png",mc.getMainRenderTarget(),ignored->{});
+            press(mc,"Back");press(mc,"Home");
+            if(field(sprite,"target")!=null)throw new IllegalStateException("Leaving Settings retained its atlas");
+            phase++;
+        }else if(phase==5 && mc.screen instanceof PhoneScreen){
+            if(initialHash==atlas(target) || PlayerPose.selected()!=PlayerPose.STRETCH)
+                throw new IllegalStateException("The selected animation did not reach Home");
             Screenshot.grab(mc.gameDirectory,"home-sprite.png",mc.getMainRenderTarget(),ignored->{});
             mc.setScreen(null);
-            if(field(sprite,"target")!=null)throw new IllegalStateException("Closing Home retained the portrait buffer");
-            Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),"PASS: 60 idle frames without a portrait rebuild; drag changed sprite; "+turned[1]+" painted pixels; target released on close.");
+            if(field(sprite,"target")!=null)throw new IllegalStateException("Closing Home retained the atlas");
+            Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),
+                    "PASS: animated framebuffer pixels with Minecraft distortion disabled; Still selectable; four skin frames; zero extra player model renders over 60 warm frames; drag rotates; Sleepy selected in Settings plays on Home; both atlases released.");
             return true;
         }
         return false;

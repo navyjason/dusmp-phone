@@ -66,7 +66,7 @@ public final class PhoneUiSmoke {
     private static void screenshot(Minecraft mc,String name) {
         Screenshot.grab(mc.gameDirectory,"phone-"+name+".png",mc.getMainRenderTarget(),ignored->{});
     }
-    private static void verifyLayout(Minecraft mc){
+    static void verifyLayout(Minecraft mc){
         var widgets=widgets(mc,AbstractWidget.class);
         for(int i=0;i<widgets.size();i++){
             var a=widgets.get(i);
@@ -220,6 +220,42 @@ public final class PhoneUiSmoke {
     }
     private static net.minecraft.client.gui.components.Button idButton(Minecraft mc,String key){
         return widgets(mc,net.minecraft.client.gui.components.Button.class).stream().filter(b->b.getMessage().getString().equals(PhoneI18n.tr("dusmp_phone."+key))).findFirst().orElseThrow();
+    }
+    private PhoneThumbs.Thumb appliedBackdrop;
+    private void idBackdrop(Minecraft mc)throws Exception{
+        String choose=PhoneI18n.tr("dusmp_phone.id_backdrop"),remove=PhoneI18n.tr("dusmp_phone.id_remove_backdrop");
+        switch(step){
+            case 3->{waitFor(mc.screen instanceof PhoneScreen && !Handset.myNumber.isEmpty());press(mc,"ID");}
+            case 4->{waitFor(hasButton(mc,choose));press(mc,choose);}
+            case 5->{waitFor(hasButton(mc,"Meadow at dusk"));verifyLayout(mc);press(mc,"Meadow at dusk");}
+            case 6->{
+                waitFor(hasButton(mc,choose));appliedBackdrop=(PhoneThumbs.Thumb)homeMember(mc.screen,"backdrop");
+                if(appliedBackdrop==null || appliedBackdrop.width()!=48 || appliedBackdrop.height()!=48)throw new AssertionError("Missing derived ID backdrop");
+                screenshot(mc,"identity-gallery-backdrop");press(mc,choose);
+            }
+            case 7->{waitFor(hasButton(mc,remove) && hasButton(mc,"The meadow"));press(mc,"The meadow");}
+            case 8->{
+                waitFor(hasButton(mc,choose));var changed=(PhoneThumbs.Thumb)homeMember(mc.screen,"backdrop");
+                if(changed==null || changed.texture().equals(appliedBackdrop.texture()))throw new AssertionError("Replacement didn't update the picture");
+                var previous=mc.screen;
+                IdentityScreen.openContact(previous,mc.player.getStringUUID(),mc.player.getGameProfile().getName());
+            }
+            case 9->{
+                waitFor(hasButton(mc,PhoneI18n.tr("dusmp_phone.id_flip_back")));
+                if(homeMember(mc.screen,"backdrop")==null || hasButton(mc,choose))throw new AssertionError("Shared card backdrop or owner controls incorrect");
+                screenshot(mc,"identity-shared-backdrop");mc.screen.onClose();
+                // Screens release their GPU textures on removal. Reopen through Home as a player would.
+                mc.screen.onClose();press(mc,"ID");
+            }
+            case 10->{waitFor(hasButton(mc,choose));press(mc,choose);}
+            case 11->{waitFor(hasButton(mc,remove));press(mc,remove);}
+            case 12->{
+                waitFor(hasButton(mc,choose));if(homeMember(mc.screen,"backdrop")!=null)throw new AssertionError("Backdrop survived removal");
+                Files.writeString(mc.gameDirectory.toPath().resolve("phone-ui-report.txt"),
+                    "PASS: choose a Gallery photo, render a 48px derived background, replace it, open it in a read-only card and remove it.");
+                step=-1;mc.stop();
+            }
+        }
     }
     private static void styledWallet(Minecraft mc,int stage)throws Exception{
         if(stage==0){
@@ -476,7 +512,7 @@ public final class PhoneUiSmoke {
         return Files.exists(file)?Files.readAllLines(file).stream().map(String::strip).filter(s->!s.isEmpty()).toList():List.of();
     }
 
-    private static int[] portraitPixels(Minecraft mc, PlayerPreview preview) {
+    static int[] portraitPixels(Minecraft mc, PlayerPreview preview) {
         // Native framebuffer coordinates, cropped strictly inside the model widget.
         double scale=mc.getWindow().getGuiScale();
         int left=(int)Math.ceil((preview.getX()+1)*scale),top=(int)Math.ceil((preview.getY()+1)*scale);
@@ -521,16 +557,16 @@ public final class PhoneUiSmoke {
                 initialHomePose=PlayerPose.selected();
                 verifyLayout(mc);
                 screenshot(mc,"home-clocks-compact");
-                press(mc,"Settings");press(mc,"Player pose");
+                press(mc,"Settings");press(mc,"Sprite animation");
             }
             case 4 -> {
-                for (String label:List.of("Stand","Wave","Point","Stride","Cheer","Stretch","Kick","Balance")) button(mc,label);
+                for (String label:List.of("Breathe","Wave","Sparkle","Tiptoe","Hop","Sleepy","Kick","Sway","Still")) button(mc,label);
                 verifyLayout(mc);press(mc,"Wave");
             }
             case 5 -> {
                 if (!PlayerPose.selected().label.equals("Wave")) throw new IllegalStateException("Wave did not select");
                 initialPortrait=portraitPixels(mc,widgets(mc,PlayerPreview.class).getFirst());
-                screenshot(mc,"wave-191");press(mc,"Cheer");
+                screenshot(mc,"wave-191");press(mc,"Hop");
             }
             case 6 -> {
                 changedPixels(initialPortrait,portraitPixels(mc,widgets(mc,PlayerPreview.class).getFirst()));
@@ -609,7 +645,7 @@ public final class PhoneUiSmoke {
                 dragPixels=changedPixels(initialPortrait,turnedPortrait);
                 if(!mc.screen.keyPressed(GLFW.GLFW_KEY_LEFT,0,0) || !mc.screen.keyPressed(GLFW.GLFW_KEY_RIGHT,0,0))
                     throw new IllegalStateException("Keyboard rotation inaccessible");
-                press(mc,"Settings");press(mc,"Player pose");
+                press(mc,"Settings");press(mc,"Sprite animation");
                 if(!(mc.screen instanceof PlayerPoseScreen))throw new IllegalStateException("Missing native pose selector");
                 verifyLayout(mc);press(mc,chosenHomePose.label);
             }
@@ -1068,6 +1104,9 @@ public final class PhoneUiSmoke {
             }
             if(step>=3 && System.getenv("DUOS_CHAT_WORKFLOWS")!=null){
                 chatWorkflows(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
+            }
+            if(step>=3 && System.getenv("DUOS_ID_BACKDROP")!=null){
+                idBackdrop(mc);if(step>=0){step++;delay=8;started=System.nanoTime();}return;
             }
             if(step>=3 && System.getenv("DUOS_QUACK_TAG_CHECK")!=null){
                 switch(step){

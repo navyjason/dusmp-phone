@@ -767,7 +767,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
             var player=homeLayout.player();
             if(homePlayer==null || homePlayer.getWidth()!=player.width() || homePlayer.getHeight()!=player.height()){
                 releaseHomePlayer();
-                homePlayer=PlayerPreview.forHome(x+player.left(),y+player.top(),player.width(),player.height());
+                homePlayer=new PlayerPreview(x+player.left(),y+player.top(),player.width(),player.height());
             }
             else homePlayer.setPosition(x+player.left(),y+player.top());
             addRenderableWidget(homePlayer);
@@ -846,7 +846,7 @@ final class PhoneScreen extends Screen implements Media.Target, PhoneWindow.Surf
                 PhonePreferences.EFFECTS.set(!effects);PhonePreferences.SPEC.save();drawControls();
             });
             setting("Phone appearance",5,SettingTile.Icon.PALETTE,false,false,()->minecraft.setScreen(new PhoneColors(this)));
-            setting("Player pose",6,SettingTile.Icon.POSE,false,false,()->minecraft.setScreen(new PlayerPoseScreen(this)));
+            setting("Sprite animation",6,SettingTile.Icon.POSE,false,false,()->minecraft.setScreen(new PlayerPoseScreen(this)));
         } else if(page.equals("Calls")){
             socialTabs();
             if(Calls.active()){

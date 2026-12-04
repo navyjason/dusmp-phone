@@ -18,7 +18,7 @@ import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 
-/** A nearest-filtered inventory portrait. Only its current angle occupies GPU memory. */
+/** Four inventory frames share a tiny pixel atlas. A warmed loop only changes texture coordinates. */
 final class HomePlayerSprite implements AutoCloseable {
     private static final int HEIGHT=48;
     private static final EquipmentSlot[] SLOTS=EquipmentSlot.values();
@@ -27,7 +27,9 @@ final class HomePlayerSprite implements AutoCloseable {
     private PlayerPose pose;
     private Appearance appearance;
     private long nextSample, nextTurn;
-    private int angle;
+    private int angle, validFrames, cellWidth;
+    private long started;
+    private int currentFrame;
     private final int[] viewport=new int[4],scissor=new int[4];
 
     private record Appearance(ResourceLocation skin,ResourceLocation wardrobe,long wardrobeRevision,
@@ -51,11 +53,18 @@ final class HomePlayerSprite implements AutoCloseable {
             nextSample=now+500_000_000L;
         }
         int direction=Math.floorMod(Math.round(yaw/15f),24);
-        if(target==null || changed || pose!=PlayerPose.selected() || (angle!=direction && now>=nextTurn)) {
-            capture(graphics,widget,player,direction*15f);
+        PlayerPose selected=PlayerPose.selected();
+        if(target==null || selected!=pose)started=now;
+        if(target==null || changed || selected!=pose || (angle!=direction && now>=nextTurn)) {
             angle=direction;
-            pose=PlayerPose.selected();
+            pose=selected;
+            validFrames=0;
             nextTurn=now+80_000_000L;
+        }
+        currentFrame=selected.frame(now-started);
+        if((validFrames & (1<<currentFrame))==0) {
+            capture(graphics,widget,player,angle*15f,currentFrame);
+            validFrames|=1<<currentFrame;
         }
         graphics.flush();
         RenderSystem.setShader(GameRenderer::getPositionTexShader);
@@ -65,15 +74,16 @@ final class HomePlayerSprite implements AutoCloseable {
         var matrix=graphics.pose().last().pose();
         var quad=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX);
         int x=widget.getX(), y=widget.getY(), right=widget.getRight(), bottom=widget.getBottom();
-        quad.addVertex(matrix,x,y,0).setUv(0,1);
-        quad.addVertex(matrix,x,bottom,0).setUv(0,0);
-        quad.addVertex(matrix,right,bottom,0).setUv(1,0);
-        quad.addVertex(matrix,right,y,0).setUv(1,1);
+        float u0=currentFrame/(float)PlayerPose.FRAMES, u1=(currentFrame+1)/(float)PlayerPose.FRAMES;
+        quad.addVertex(matrix,x,y,0).setUv(u0,1);
+        quad.addVertex(matrix,x,bottom,0).setUv(u0,0);
+        quad.addVertex(matrix,right,bottom,0).setUv(u1,0);
+        quad.addVertex(matrix,right,y,0).setUv(u1,1);
         BufferUploader.drawWithShader(quad.buildOrThrow());
         RenderSystem.disableBlend();
     }
 
-    private void capture(GuiGraphics graphics,PlayerPreview widget,LocalPlayer player,float yaw) {
+    private void capture(GuiGraphics graphics,PlayerPreview widget,LocalPlayer player,float yaw,int frame) {
         graphics.flush();
         int draw=GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int read=GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
@@ -85,17 +95,20 @@ final class HomePlayerSprite implements AutoCloseable {
         try {
             if(clipped)RenderSystem.disableScissor();
             if(target==null) {
-                int width=Mth.clamp(Math.round(HEIGHT*widget.getWidth()/(float)widget.getHeight()),8,96);
-                target=new TextureTarget(width,HEIGHT,true,Minecraft.ON_OSX);
+                cellWidth=Mth.clamp(Math.round(HEIGHT*widget.getWidth()/(float)widget.getHeight()),8,96);
+                target=new TextureTarget(cellWidth*PlayerPose.FRAMES,HEIGHT,true,Minecraft.ON_OSX);
                 target.setClearColor(0,0,0,0);
                 target.setFilterMode(GL11.GL_NEAREST);
             }
-            target.clear(Minecraft.ON_OSX);
+            if(validFrames==0)target.clear(Minecraft.ON_OSX);
             target.bindWrite(true);
-            RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0,target.width,HEIGHT,0,1000,ClientHooks.getGuiFarPlane()),VertexSorting.ORTHOGRAPHIC_Z);
+            RenderSystem.viewport(frame*cellWidth,0,cellWidth,HEIGHT);
+            RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0,cellWidth,HEIGHT,0,1000,ClientHooks.getGuiFarPlane()),VertexSorting.ORTHOGRAPHIC_Z);
             var mc=Minecraft.getInstance();
             var isolated=new GuiGraphics(mc,mc.renderBuffers().bufferSource());
-            widget.drawModel(isolated,player,0,0,target.width,HEIGHT,yaw);
+            widget.drawModel(isolated,player,cellWidth,HEIGHT,yaw,frame);
+            pose.drawAccent(isolated,cellWidth,frame);
+            isolated.flush();
         } finally {
             RenderSystem.setProjectionMatrix(projection,sorting);
             GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER,draw);

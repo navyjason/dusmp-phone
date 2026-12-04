@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 from io import BytesIO
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
@@ -33,6 +34,9 @@ def verify_jar(data, expected_id, version, loader):
             if expected_id == "dusmp_phone" and version.encode() not in jar.read("net/dusmp/phone/Voice.class"):
                 raise ValueError("Plasmo client addon metadata does not match the handset")
             if expected_id == "dusmp_phone":
+                for dependency in meta["dependencies"][expected_id]:
+                    if dependency["modId"] != "minecraft" and not re.fullmatch(r"\[[^,\]\s]+,\)", dependency["versionRange"]):
+                        raise ValueError(f"{dependency['modId']} needs an inclusive minimum with no upper bound")
                 verify_hats(jar)
         else:
             meta = json.loads(jar.read("velocity-plugin.json"))

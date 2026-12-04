@@ -22,7 +22,7 @@ import su.plo.voice.client.audio.filter.GainFilter;
 import su.plo.voice.proto.data.audio.capture.VoiceActivation;
 import su.plo.voice.proto.packets.udp.serverbound.PlayerAudioPacket;
 
-@Addon(id="dusmp-phone",version="1.13.0",authors={"DuSMP"})
+@Addon(id="dusmp-phone",version="1.14.0",authors={"DuSMP"})
 public final class Voice implements AddonInitializer {
     @InjectPlasmoVoice private PlasmoVoiceClient client;
     private static volatile Voice instance;
