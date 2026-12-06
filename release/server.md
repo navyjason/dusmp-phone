@@ -1,12 +1,16 @@
 # DuOS operator installation
 
+## Hats autosaves
+
+DuOS 1.14.3 can hand the DuSMP build of Fast Async World Save 2.6 a snapshot that reuses unchanged entity hat records. Islands already has the matching writer (SHA-256 `40da65389d532775a40594d4a3982c9b26c1e04c68d46d23e95fec17e607f21f`). Other installations use the ordinary Minecraft save path. Both paths write the existing `data/hats_save.dat` format.
+
 ## Contact IDs and colours
 
 DuOS 1.14.1 requires the matching Network Service with contact name lookup, published card views and the card palette actions. The matching service stores a blurred 48 × 48 portrait background independently of the original Gallery photo. Both backends share card colours, optional field selections, sticker decorations and Quack mentions. Quack mentions use the existing mirror channel and notify only the tagged player’s linked Discord account. The service reads published fields from a central DuCard profile when one exists. For world-local DuCard installations, each backend supplies the fields and portrait the owner has published. A private profile, an unpublished field or an unavailable card stays private. Nearby ID offers require both players in the same dimension, within five blocks and in sight.
 
 ## Shared Paybro and identity
 
-Install the matching DuOS Network Service, then DuOS 1.14.1 and the official economy mods on both backends. Use compatible Minecraft 1.21.1 builds on clients and servers. The linked economy and ID versions are minimums. [DuCurrency 1.4.1](https://github.com/arthoou/DuCurrency/releases) · [DuCommerce 1.1.0](https://github.com/arthoou/DuCommerce/releases) · [DuCard 1.0.1](https://github.com/arthoou/DuCard/releases)
+Install the matching DuOS Network Service, then DuOS 1.14.3 and the official economy mods on both backends. Use compatible Minecraft 1.21.1 builds on clients and servers. The linked economy and ID versions are minimums. [DuCurrency 1.4.1](https://github.com/arthoou/DuCurrency/releases) · [DuCommerce 1.1.0](https://github.com/arthoou/DuCommerce/releases) · [DuCard 1.0.1](https://github.com/arthoou/DuCard/releases)
 
 Create a private MariaDB database for the currency ledger. Give each backend its own database user with SELECT, INSERT, UPDATE, DELETE and CREATE on that database. Put the connection details in `config/dusmp-paybro.properties` on each Minecraft server, accessible only to its service account. Set `backend` to `islands` or `adventure` as appropriate. The phone's existing Network Service credentials authenticate backend requests to the linked Discord name directory. Paybro uses the Minecraft player attached to the request to select the wallet.
 

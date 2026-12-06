@@ -108,7 +108,7 @@ public class ServerEventHandler
         if (!level.isDay()) return;
 
         HatsSavedData data = HatsSavedData.get(level);
-        for (UUID uuid : data.getAllEntityHats().keySet()) {
+        for (UUID uuid : data.getEntityHatIds()) {
             Entity ent = level.getEntity(uuid);
             if (!(ent instanceof LivingEntity living)) continue;
             if (!living.getType().is(EntityTypeTags.UNDEAD)) continue;

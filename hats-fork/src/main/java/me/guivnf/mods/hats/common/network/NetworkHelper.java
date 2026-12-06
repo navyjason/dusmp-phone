@@ -41,11 +41,23 @@ public class NetworkHelper
     public static void syncLoadedEntityHats(ServerPlayer player, HatsSavedData data)
     {
         ServerLevel level = player.serverLevel();
-        data.getAllEntityHats().forEach((uuid, hat) -> {
-            if (level.getEntity(uuid) == null) return;
-            NetworkManager.sendToPlayer(player, HatsNetwork.SYNC_ENTITY_HAT,
-                PacketSyncEntityHat.encode(uuid, hat));
-        });
+        // DimThread can invoke this on a level thread. Only iterate all loaded entities on the server thread.
+        if (!player.server.isSameThread() || data.getEntityHatCount() < 1024) {
+            for (var uuid : data.getEntityHatIds()) {
+                if (level.getEntity(uuid) == null) continue;
+                NetworkManager.sendToPlayer(player, HatsNetwork.SYNC_ENTITY_HAT,
+                    PacketSyncEntityHat.encode(uuid, data.getEntityHat(uuid)));
+            }
+        } else {
+            for (var entity : level.getAllEntities()) {
+                var uuid = entity.getUUID();
+                HatPart hat = data.getEntityHat(uuid);
+                if (hat != null) {
+                    NetworkManager.sendToPlayer(player, HatsNetwork.SYNC_ENTITY_HAT,
+                        PacketSyncEntityHat.encode(uuid, hat));
+                }
+            }
+        }
     }
 
     public static void sendManifest(ServerPlayer player)

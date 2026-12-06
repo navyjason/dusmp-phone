@@ -17,12 +17,15 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 
 public class HatsSavedData
-        extends SavedData
+        extends SavedData implements java.util.function.Supplier<CompoundTag>
 {
     private static final String DATA_NAME = "hats_save";
 
     private final Map<UUID, PlayerHatData> playerData = new HashMap<>();
     private final Map<UUID, HatPart> entityHats = new HashMap<>();
+
+    // Load-time rows are owned here and are never handed out through the public save API.
+    private final Map<UUID, CompoundTag> untouchedEntityRows = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static final Random RAND = new Random();
 
@@ -131,6 +134,7 @@ public class HatsSavedData
 
     public void setEntityHat(UUID entityUuid, @Nullable HatPart hat)
     {
+        untouchedEntityRows.remove(entityUuid);
         if (hat == null) {
             entityHats.remove(entityUuid);
         } else {
@@ -142,12 +146,26 @@ public class HatsSavedData
     @Nullable
     public HatPart getEntityHat(UUID entityUuid)
     {
+        // Any caller holding this mutable value can change it without a setter.
+        untouchedEntityRows.remove(entityUuid);
         return entityHats.get(entityUuid);
     }
 
     public Map<UUID, HatPart> getAllEntityHats()
     {
+        // A retained view can expose any row, including after this call returns.
+        untouchedEntityRows.clear();
         return Collections.unmodifiableMap(entityHats);
+    }
+
+    public Set<UUID> getEntityHatIds()
+    {
+        return Collections.unmodifiableSet(entityHats.keySet());
+    }
+
+    public int getEntityHatCount()
+    {
+        return entityHats.size();
     }
 
     public void assignMobHat(UUID entityUuid, String entityRegistryName)
@@ -220,6 +238,19 @@ public class HatsSavedData
     @Override
     public CompoundTag save(CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider)
     {
+        return saveRows(tag, false);
+    }
+
+    // Invoked only by our Fast Async World Save integration on the game thread.
+    // The writer reads the snapshot but never mutates its children.
+    @Override
+    public CompoundTag get()
+    {
+        return saveRows(new CompoundTag(), true);
+    }
+
+    private CompoundTag saveRows(CompoundTag tag, boolean reuseUntouched)
+    {
         ListTag players = new ListTag();
         for (PlayerHatData data : playerData.values()) {
             players.add(data.save());
@@ -228,14 +259,20 @@ public class HatsSavedData
 
         ListTag entityHatsList = new ListTag();
         for (Map.Entry<UUID, HatPart> entry : entityHats.entrySet()) {
-            CompoundTag entry_tag = new CompoundTag();
-            entry_tag.putUUID("uuid", entry.getKey());
-            entry_tag.put("hat", entry.getValue().save());
-            entityHatsList.add(entry_tag);
+            CompoundTag cached = reuseUntouched ? untouchedEntityRows.get(entry.getKey()) : null;
+            entityHatsList.add(cached == null ? entityRow(entry.getKey(), entry.getValue()) : cached);
         }
         tag.put("entityHats", entityHatsList);
 
         return tag;
+    }
+
+    private static CompoundTag entityRow(UUID uuid, HatPart hat)
+    {
+        CompoundTag row = new CompoundTag();
+        row.putUUID("uuid", uuid);
+        row.put("hat", hat.save());
+        return row;
     }
 
     public static HatsSavedData load(CompoundTag tag, net.minecraft.core.HolderLookup.Provider provider)
@@ -257,6 +294,7 @@ public class HatsSavedData
                 UUID uuid = entry.getUUID("uuid");
                 HatPart hat = HatPart.load(entry.getCompound("hat"));
                 data.entityHats.put(uuid, hat);
+                data.untouchedEntityRows.put(uuid, entityRow(uuid, hat));
             }
         }
 

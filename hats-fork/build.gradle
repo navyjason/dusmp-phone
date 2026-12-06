@@ -42,7 +42,12 @@ tasks.register('verifyHatAppearance', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'me.guivnf.mods.hats.common.hat.HatAppearanceCheck'
 }
-tasks.named('check') { dependsOn 'verifyHatAppearance' }
+tasks.register('verifyHatSnapshots', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'me.guivnf.mods.hats.common.world.HatsSnapshotCheck'
+}
+tasks.named('check') { dependsOn 'verifyHatAppearance', 'verifyHatSnapshots' }
 
 if (providers.gradleProperty('hatTextureCheck').isPresent()) {
     sourceSets.create('textureCheck') {
